@@ -1,0 +1,97 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-serif: 'Cormorant Garamond', Georgia, serif;
+    
+    --bg-sand: #F9F6F0;
+    --bg-cream: #FAF7F2;
+    --bg-card: #F3ECE2;
+    --bg-card-hover: #EBE2D5;
+    
+    --brand-sage: #385A48;
+    --brand-sage-dark: #274133;
+    --brand-sage-light: #EBF2ED;
+    --brand-sage-muted: #62806D;
+    
+    --accent-gold: #C2A176;
+    --accent-gold-light: #F7F1E8;
+    
+    --text-main: #232926;
+    --text-muted: #5C6760;
+    --text-light: #8A968F;
+    
+    --border-warm: #E4DDD2;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    background-color: var(--bg-sand);
+    color: var(--text-main);
+  }
+
+  ::selection {
+    background-color: #385A48;
+    color: #ffffff;
+  }
+}
+
+.font-serif-luxury {
+  font-family: var(--font-serif);
+}
+
+.bg-sand-warm {
+  background-color: #F9F6F0;
+}
+
+.bg-sage-brand {
+  background-color: #385A48;
+}
+
+.bg-sage-dark {
+  background-color: #274133;
+}
+
+.text-sage-brand {
+  color: #385A48;
+}
+
+.border-warm {
+  border-color: #E4DDD2;
+}
+
+/* Glassmorphism with warm beige & sage tones */
+.glass-nav {
+  background: rgba(249, 246, 240, 0.88);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.glass-card {
+  background: rgba(255, 255, 255, 0.75);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.glass-dark {
+  background: rgba(39, 65, 51, 0.85);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+/* Custom subtle scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #F4EFEA;
+}
+::-webkit-scrollbar-thumb {
+  background: #C4B9AA;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #385A48;
+}
