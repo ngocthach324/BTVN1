@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
+  <defs>
+    <!-- Background Gradient: Deep Serene Forest Green -->
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2D4D3C"/>
+      <stop offset="50%" stop-color="#223C2E"/>
+      <stop offset="100%" stop-color="#182B21"/>
+    </linearGradient>
+
+    <!-- Luxury Gold Gradient -->
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F2DEC2"/>
+      <stop offset="50%" stop-color="#D4B688"/>
+      <stop offset="100%" stop-color="#A68352"/>
+    </linearGradient>
+
+    <!-- Pearl Ivory Gradient for Tooth -->
+    <linearGradient id="pearlTooth" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="70%" stop-color="#FAF5EE"/>
+      <stop offset="100%" stop-color="#ECE3D5"/>
+    </linearGradient>
+
+    <!-- Fresh Leaf Sage Gradient -->
+    <linearGradient id="leafGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#4B775E"/>
+      <stop offset="60%" stop-color="#6F9D83"/>
+      <stop offset="100%" stop-color="#A1C7B2"/>
+    </linearGradient>
+
+    <!-- Soft Glow Filter -->
+    <filter id="subtleGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="8" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+  </defs>
+
+  <!-- Squircle Base with Gold Rim -->
+  <rect x="16" y="16" width="480" height="480" rx="128" fill="url(#bgGrad)"/>
+  <rect x="22" y="22" width="468" height="468" rx="122" fill="none" stroke="url(#goldGrad)" stroke-width="4" opacity="0.45"/>
+  <rect x="32" y="32" width="448" height="448" rx="112" fill="none" stroke="#FFFFFF" stroke-width="1.5" opacity="0.12"/>
+
+  <!-- Botanical Leaf Element (Dental Spa & Nature) embracing the right side -->
+  <path d="M260 210 C320 180, 390 220, 385 300 C380 370, 310 390, 270 370 C260 330, 275 260, 260 210 Z" 
+        fill="url(#leafGrad)" opacity="0.88"/>
+  <path d="M275 235 C310 270, 335 315, 365 335" 
+        fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" opacity="0.4"/>
+
+  <!-- Minimalist Modern Luxury Tooth Contour -->
+  <path d="M190 145 
+           C150 145, 115 180, 115 235 
+           C115 285, 135 330, 155 385 
+           C165 412, 195 412, 205 385 
+           C218 350, 235 330, 256 330 
+           C277 330, 294 350, 307 385 
+           C317 412, 347 412, 357 385 
+           C377 330, 397 285, 397 235 
+           C397 180, 362 145, 322 145 
+           C290 145, 268 165, 256 175 
+           C244 165, 222 145, 190 145 Z" 
+        fill="url(#pearlTooth)" 
+        filter="drop-shadow(0 14px 24px rgba(0,0,0,0.38))"/>
+
+  <!-- Inner Tooth Aesthetic Line Accent -->
+  <path d="M195 180 C165 180, 148 205, 148 245 C148 285, 165 335, 185 375" 
+        fill="none" stroke="#DCD1C0" stroke-width="6" stroke-linecap="round" opacity="0.6"/>
+
+  <!-- Distinctive Diamond Sparkle / Star of Excellence (Top Right of Tooth) -->
+  <g transform="translate(365, 130) scale(1.15)" filter="url(#subtleGlow)">
+    <!-- 4-point Diamond Star -->
+    <path d="M0 -36 Q0 0, 36 0 Q0 0, 0 36 Q0 0, -36 0 Q0 0, 0 -36 Z" fill="url(#goldGrad)"/>
+    <circle cx="0" cy="0" r="4" fill="#FFFFFF"/>
+  </g>
+
+  <!-- Small Ambient Sparkle (Top Left) -->
+  <g transform="translate(135, 150) scale(0.65)">
+    <path d="M0 -24 Q0 0, 24 0 Q0 0, 0 24 Q0 0, -24 0 Q0 0, 0 -24 Z" fill="url(#goldGrad)" opacity="0.9"/>
+    <circle cx="0" cy="0" r="2.5" fill="#FFFFFF"/>
+  </g>
+
+  <!-- Tiny Accent Dot (Bottom Right) -->
+  <circle cx="395" cy="210" r="5" fill="#D4B688" opacity="0.8"/>
+</svg>

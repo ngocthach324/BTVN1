@@ -2,7 +2,7 @@ import { Navbar } from "@/components/dental/Navbar";
 import { Hero } from "@/components/dental/Hero";
 import { AboutSection } from "@/components/dental/AboutSection";
 import { ServicesSection } from "@/components/dental/ServicesSection";
-import { TechnologySection } from "@/components/dental/TechnologySection";
+import { GallerySection } from "@/components/dental/GallerySection";
 import { DoctorSection } from "@/components/dental/DoctorSection";
 import { TestimonialsSection } from "@/components/dental/TestimonialsSection";
 import { BookingSection } from "@/components/dental/BookingSection";
@@ -26,8 +26,8 @@ export default function Home() {
         {/* Core Services Section with Category Filters & Pricing */}
         <ServicesSection />
 
-        {/* Advanced European Technology & Sterilization Facility */}
-        <TechnologySection />
+        {/* Gallery Section - Before / After Dental Cases */}
+        <GallerySection />
 
         {/* Doctor & Specialist Council */}
         <DoctorSection />
@@ -35,11 +35,11 @@ export default function Home() {
         {/* Patient Stories & Testimonials */}
         <TestimonialsSection />
 
-        {/* Booking Form & Free 3D CT Promotion */}
-        <BookingSection />
-
         {/* Frequently Asked Questions */}
         <FaqSection />
+
+        {/* Booking Form & Free 3D CT Promotion */}
+        <BookingSection />
       </main>
 
       {/* Footer with Branches & Certifications */}

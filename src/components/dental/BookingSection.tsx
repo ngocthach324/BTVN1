@@ -1,24 +1,58 @@
 "use client";
 
 import React, { useState } from "react";
-import { Sparkles, Phone, CheckCircle2, ShieldCheck } from "lucide-react";
+import { Sparkles, Phone, CheckCircle2, ShieldCheck, Loader2 } from "lucide-react";
+import { createBookingAction } from "@/server/actions/booking.actions";
+import { useLanguage } from "@/context/LanguageContext";
 
 export function BookingSection() {
   const [submitted, setSubmitted] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const { locale, t } = useLanguage();
+
   const [formData, setFormData] = useState({
     fullName: "",
     phone: "",
-    service: "veneer",
-    branch: "hanoi",
+    service: "Dán Sứ Veneer Không Mài",
+    branch: "SERENE - Hoàn Kiếm, Hà Nội",
     date: "",
-    time: "morning",
+    time: "Buổi Sáng (08:30 - 12:00)",
     note: "",
   });
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.fullName || !formData.phone) return;
-    setSubmitted(true);
+    setErrorMsg(null);
+
+    if (!formData.fullName.trim() || !formData.phone.trim()) {
+      setErrorMsg(locale === "vi" ? "Vui lòng nhập đầy đủ họ tên và số điện thoại." : "Please enter your full name and phone number.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await createBookingAction({
+        fullName: formData.fullName,
+        phone: formData.phone,
+        service: formData.service,
+        branch: formData.branch,
+        preferredDate: formData.date || undefined,
+        preferredTime: formData.time || undefined,
+        notes: formData.note || undefined,
+      });
+
+      if (!res.success) {
+        setErrorMsg(res.error || (locale === "vi" ? "Không thể đặt lịch lúc này. Vui lòng thử lại." : "Could not complete booking right now. Please try again."));
+        return;
+      }
+
+      setSubmitted(true);
+    } catch {
+      setErrorMsg(locale === "vi" ? "Lỗi kết nối khi gửi thông tin. Vui lòng thử lại." : "Network error. Please try again.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -30,40 +64,40 @@ export function BookingSection() {
             <div className="space-y-6">
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#385A48] text-[#FAF7F2] text-xs font-bold tracking-widest uppercase">
                 <Sparkles className="w-3.5 h-3.5 text-[#C5A880]" />
-                Đăng Ký Tư Vấn Trực Tuyến
+                {t.booking.badge}
               </div>
               <h3 className="font-serif-luxury text-3xl sm:text-4xl font-bold leading-tight">
-                Khám & Chụp Phim 3D Hoàn Toàn Miễn Phí
+                {locale === "vi" ? "Khám & Chụp Phim 3D Hoàn Toàn Miễn Phí" : "Complimentary 3D Dental Examination"}
               </h3>
               <p className="text-xs sm:text-sm text-[#C6DACB] leading-relaxed">
-                Đội ngũ bác sĩ chuyên khoa I tại SERENE sẽ trực tiếp thăm khám, phân tích phim chụp và thiết kế nụ cười 3D chi tiết cho bạn.
+                {t.booking.subtitle}
               </p>
 
               <div className="space-y-3 pt-2">
                 <div className="flex items-center gap-3 text-xs sm:text-sm text-[#EAF1EC]">
                   <CheckCircle2 className="w-4 h-4 text-[#C5A880] flex-shrink-0" />
-                  <span>Miễn phí chụp phim CT Cone Beam 3D trị giá 1.500.000đ</span>
+                  <span>{locale === "vi" ? "Miễn phí chụp phim CT Cone Beam 3D trị giá 1.500.000đ" : "Free 3D Cone Beam CT Scan ($65 value)"}</span>
                 </div>
                 <div className="flex items-center gap-3 text-xs sm:text-sm text-[#EAF1EC]">
                   <CheckCircle2 className="w-4 h-4 text-[#C5A880] flex-shrink-0" />
-                  <span>Tư vấn phác đồ điều trị 1:1 cùng Thạc sĩ - Bác sĩ</span>
+                  <span>{locale === "vi" ? "Tư vấn phác đồ điều trị 1:1 cùng Thạc sĩ - Bác sĩ" : "1-on-1 Personalized Plan with Ph.D. Specialists"}</span>
                 </div>
                 <div className="flex items-center gap-3 text-xs sm:text-sm text-[#EAF1EC]">
                   <CheckCircle2 className="w-4 h-4 text-[#C5A880] flex-shrink-0" />
-                  <span>Hưởng trọn ưu đãi giảm 20% các dịch vụ thẩm mỹ</span>
+                  <span>{locale === "vi" ? "Hưởng trọn ưu đãi giảm 20% các dịch vụ thẩm mỹ" : "Direct 20% Subsidy on Aesthetic Packages"}</span>
                 </div>
               </div>
             </div>
 
             <div className="p-5 rounded-2xl bg-[#23382B] border border-[#3A5945] space-y-2">
               <p className="text-xs uppercase tracking-wider text-[#C5A880] font-bold flex items-center gap-1.5">
-                <Phone className="w-3.5 h-3.5" /> Hotline Hỗ Trợ 24/7
+                <Phone className="w-3.5 h-3.5" /> {locale === "vi" ? "Hotline Hỗ Trợ 24/7" : "VIP Concierge 24/7"}
               </p>
-              <a href="tel:19008888" className="font-serif-luxury text-2xl font-bold text-white block hover:text-[#C5A880] transition-colors">
-                1900 8888
+              <a href="tel:19008989" className="font-serif-luxury text-2xl font-bold text-white block hover:text-[#C5A880] transition-colors">
+                1900 8989
               </a>
               <p className="text-[11px] text-[#A3B8AA]">
-                Hoặc nhắn tin trực tiếp qua Zalo / Facebook Messenger
+                {locale === "vi" ? "Hỗ trợ đặt hẹn nhanh và tư vấn chuyên gia trực tiếp" : "Direct instant scheduling and international patient care"}
               </p>
             </div>
           </div>
@@ -76,17 +110,17 @@ export function BookingSection() {
                   <CheckCircle2 className="w-9 h-9" />
                 </div>
                 <h4 className="font-serif-luxury text-3xl font-bold text-[#232926]">
-                  Đặt Lịch Thành Công!
+                  {t.booking.successTitle}
                 </h4>
                 <p className="text-xs sm:text-sm text-[#5C6861] max-w-md mx-auto leading-relaxed">
-                  Cảm ơn <strong>{formData.fullName}</strong>. Chuyên viên y tế của SERENE Dental Spa sẽ liên hệ lại qua số điện thoại <strong>{formData.phone}</strong> trong vòng 10 phút để xác nhận lịch hẹn của bạn.
+                  {t.booking.successDesc}
                 </p>
                 <div className="pt-4">
                   <button
                     onClick={() => setSubmitted(false)}
-                    className="px-6 py-2.5 rounded-full bg-[#FAF7F2] text-[#385A48] border border-[#E5DDD3] hover:bg-[#385A48] hover:text-white font-semibold text-xs tracking-wider uppercase transition-colors"
+                    className="px-6 py-2.5 rounded-full bg-[#FAF7F2] text-[#385A48] border border-[#E5DDD3] hover:bg-[#385A48] hover:text-white font-semibold text-xs tracking-wider uppercase transition-colors cursor-pointer"
                   >
-                    Đặt Lịch Thêm
+                    {locale === "vi" ? "Đặt Lịch Khác" : "Book Another Slot"}
                   </button>
                 </div>
               </div>
@@ -94,22 +128,22 @@ export function BookingSection() {
               <form onSubmit={handleSubmit} className="space-y-5">
                 <div className="space-y-1">
                   <h4 className="font-serif-luxury text-2xl font-bold text-[#232926]">
-                    Thông Tin Đặt Hẹn
+                    {t.booking.title}
                   </h4>
                   <p className="text-xs text-[#70675D]">
-                    Vui lòng điền thông tin bên dưới, chúng tôi sẽ liên hệ xác nhận ngay.
+                    {t.booking.subtitle}
                   </p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-bold text-[#38423B] uppercase tracking-wider mb-1.5">
-                      Họ và Tên *
+                      {t.booking.fullName}
                     </label>
                     <input
                       type="text"
                       required
-                      placeholder="Ví dụ: Nguyễn Văn An"
+                      placeholder={locale === "vi" ? "Ví dụ: Nguyễn Văn An" : "E.g. Alexander Smith"}
                       value={formData.fullName}
                       onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
                       className="w-full px-4 py-3 rounded-xl bg-[#FAF7F2] border border-[#E4DDD2] text-[#232926] text-xs sm:text-sm focus:outline-none focus:border-[#385A48] focus:ring-1 focus:ring-[#385A48] transition-colors"
@@ -118,12 +152,12 @@ export function BookingSection() {
 
                   <div>
                     <label className="block text-xs font-bold text-[#38423B] uppercase tracking-wider mb-1.5">
-                      Số Điện Thoại *
+                      {t.booking.phone}
                     </label>
                     <input
                       type="tel"
                       required
-                      placeholder="Ví dụ: 0912 345 678"
+                      placeholder="0988 250 606"
                       value={formData.phone}
                       onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                       className="w-full px-4 py-3 rounded-xl bg-[#FAF7F2] border border-[#E4DDD2] text-[#232926] text-xs sm:text-sm focus:outline-none focus:border-[#385A48] focus:ring-1 focus:ring-[#385A48] transition-colors"
@@ -134,33 +168,33 @@ export function BookingSection() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-bold text-[#38423B] uppercase tracking-wider mb-1.5">
-                      Dịch Vụ Quan Tâm
+                      {t.booking.service}
                     </label>
                     <select
                       value={formData.service}
                       onChange={(e) => setFormData({ ...formData, service: e.target.value })}
                       className="w-full px-4 py-3 rounded-xl bg-[#FAF7F2] border border-[#E4DDD2] text-[#232926] text-xs sm:text-sm focus:outline-none focus:border-[#385A48] focus:ring-1 focus:ring-[#385A48] transition-colors"
                     >
-                      <option value="veneer">Dán Sứ Veneer Không Mài</option>
-                      <option value="invisalign">Niềng Răng Trong Suốt Invisalign</option>
-                      <option value="implant">Cấy Ghép Implant Thụy Sĩ</option>
-                      <option value="whitening">Tẩy Trắng Răng Laser Zoom</option>
-                      <option value="wisdom-tooth">Nhổ Răng Khôn Siêu Âm Piezotome</option>
-                      <option value="general-care">Khám Tổng Quát & Lấy Cao Răng</option>
+                      <option value="veneer">{t.services.items.veneer.title}</option>
+                      <option value="invisalign">{t.services.items.invisalign.title}</option>
+                      <option value="implant">{t.services.items.implant.title}</option>
+                      <option value="whitening">{t.services.items.whitening.title}</option>
+                      <option value="cleaning">{t.services.items.cleaning.title}</option>
+                      <option value="gum">{t.services.items.gum.title}</option>
                     </select>
                   </div>
 
                   <div>
                     <label className="block text-xs font-bold text-[#38423B] uppercase tracking-wider mb-1.5">
-                      Chọn Chi Nhánh
+                      {t.booking.branch}
                     </label>
                     <select
                       value={formData.branch}
                       onChange={(e) => setFormData({ ...formData, branch: e.target.value })}
                       className="w-full px-4 py-3 rounded-xl bg-[#FAF7F2] border border-[#E4DDD2] text-[#232926] text-xs sm:text-sm focus:outline-none focus:border-[#385A48] focus:ring-1 focus:ring-[#385A48] transition-colors"
                     >
-                      <option value="hanoi">SERENE - Hoàn Kiếm, Hà Nội</option>
-                      <option value="hcm">SERENE - Quận 1, TP. Hồ Chí Minh</option>
+                      <option value="hanoi">{t.booking.branchHn}</option>
+                      <option value="hcm">{t.booking.branchHcm}</option>
                     </select>
                   </div>
                 </div>
@@ -168,7 +202,7 @@ export function BookingSection() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-bold text-[#38423B] uppercase tracking-wider mb-1.5">
-                      Ngày Mong Muốn
+                      {t.booking.preferredDate}
                     </label>
                     <input
                       type="date"
@@ -180,43 +214,57 @@ export function BookingSection() {
 
                   <div>
                     <label className="block text-xs font-bold text-[#38423B] uppercase tracking-wider mb-1.5">
-                      Khung Giờ
+                      {locale === "vi" ? "Khung Giờ" : "Time Slot"}
                     </label>
                     <select
                       value={formData.time}
                       onChange={(e) => setFormData({ ...formData, time: e.target.value })}
                       className="w-full px-4 py-3 rounded-xl bg-[#FAF7F2] border border-[#E4DDD2] text-[#232926] text-xs sm:text-sm focus:outline-none focus:border-[#385A48] focus:ring-1 focus:ring-[#385A48] transition-colors"
                     >
-                      <option value="morning">Buổi Sáng (08:30 - 12:00)</option>
-                      <option value="afternoon">Buổi Chiều (13:30 - 17:30)</option>
-                      <option value="evening">Buổi Tối (17:30 - 20:00)</option>
+                      <option value="morning">{locale === "vi" ? "Buổi Sáng (08:30 - 12:00)" : "Morning (08:30 - 12:00)"}</option>
+                      <option value="afternoon">{locale === "vi" ? "Buổi Chiều (13:30 - 17:30)" : "Afternoon (13:30 - 17:30)"}</option>
+                      <option value="evening">{locale === "vi" ? "Buổi Tối (17:30 - 20:00)" : "Evening (17:30 - 20:00)"}</option>
                     </select>
                   </div>
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-[#38423B] uppercase tracking-wider mb-1.5">
-                    Ghi Chú Hoặc Tình Trạng Răng (Tùy chọn)
+                    {t.booking.notes}
                   </label>
                   <textarea
                     rows={2}
-                    placeholder="Mô tả ngắn gọn về tình trạng răng của bạn..."
+                    placeholder={locale === "vi" ? "Mô tả ngắn gọn về tình trạng răng của bạn..." : "Brief description of your dental concerns..."}
                     value={formData.note}
                     onChange={(e) => setFormData({ ...formData, note: e.target.value })}
                     className="w-full px-4 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#E4DDD2] text-[#232926] text-xs sm:text-sm focus:outline-none focus:border-[#385A48] focus:ring-1 focus:ring-[#385A48] transition-colors"
                   />
                 </div>
 
+                {errorMsg && (
+                  <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+                    {errorMsg}
+                  </div>
+                )}
+
                 <div className="pt-2">
                   <button
                     type="submit"
-                    className="w-full py-4 rounded-xl bg-[#385A48] hover:bg-[#274133] text-white font-bold text-xs sm:text-sm uppercase tracking-wider shadow-lg shadow-[#385A48]/25 transition-all duration-200"
+                    disabled={loading}
+                    className="w-full py-4 rounded-xl bg-[#385A48] hover:bg-[#274133] text-white font-bold text-xs sm:text-sm uppercase tracking-wider shadow-lg shadow-[#385A48]/25 transition-all duration-200 cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
                   >
-                    Xác Nhận Đặt Lịch & Nhận Ưu Đãi Miễn Phí
+                    {loading ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>{t.booking.submitting}</span>
+                      </>
+                    ) : (
+                      <span>{t.booking.submitBtn}</span>
+                    )}
                   </button>
                   <p className="text-[11px] text-[#7A857E] text-center mt-2 flex items-center justify-center gap-1">
                     <ShieldCheck className="w-3.5 h-3.5 text-[#385A48]" />
-                    Cam kết bảo mật tuyệt đối thông tin khách hàng
+                    {locale === "vi" ? "Cam kết bảo mật tuyệt đối thông tin khách hàng" : "100% Confidential patient data protection"}
                   </p>
                 </div>
               </form>

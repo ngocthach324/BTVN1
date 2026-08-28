@@ -1,9 +1,12 @@
 export const siteConfig = {
-  name: ".",
-  description: "Enterprise Web Application Built with Next.js App Router",
-  url: "https://..local",
+  name: "SERENE Dental Spa",
+  description: "Nha khoa thẩm mỹ nghỉ dưỡng chuẩn 5 sao - Công nghệ Thụy Sĩ, không đau buốt, đội ngũ thạc sĩ bác sĩ đầu ngành.",
+  url: "https://serenedental.vn",
+  hotline: "1900 8888",
+  email: "support@serenedental.vn",
   links: {
-    github: "https://github.com/hipzi/.",
+    facebook: "https://facebook.com/serenedental",
+    instagram: "https://instagram.com/serenedental",
   },
 };
 

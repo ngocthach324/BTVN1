@@ -1,9 +1,14 @@
 "use client";
 
 import React from "react";
-import { Sparkles, Phone, MapPin, Clock } from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
+import { Phone, MapPin, Clock } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 export function Footer() {
+  const { locale, t } = useLanguage();
+
   return (
     <footer className="bg-[#243B2E] text-[#FAF7F2] pt-16 pb-12 border-t border-[#385A48]/40">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -11,8 +16,14 @@ export function Footer() {
           {/* Col 1: Brand Info */}
           <div className="lg:col-span-4 space-y-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-[#385A48] flex items-center justify-center text-white shadow-md">
-                <Sparkles className="w-5 h-5 text-[#C5A880]" />
+              <div className="relative w-10 h-10 rounded-2xl overflow-hidden shadow-md shadow-black/20">
+                <Image
+                  src="/favicon.svg"
+                  alt="SERENE Dental Spa Logo"
+                  width={40}
+                  height={40}
+                  className="w-full h-full object-contain"
+                />
               </div>
               <div>
                 <span className="font-serif-luxury text-2xl font-bold tracking-tight text-white">
@@ -24,11 +35,11 @@ export function Footer() {
               </div>
             </div>
             <p className="text-xs text-[#C6DACB] leading-relaxed">
-              Hệ thống nha khoa thẩm mỹ nghỉ dưỡng chuẩn Thụy Sĩ hàng đầu Việt Nam. Nơi hội tụ công nghệ số đỉnh cao và không gian điều trị thư giãn, không đau buốt.
+              {t.footer.slogan}
             </p>
             <div className="pt-2 text-xs text-[#A9BDB0] space-y-1">
-              <p>Giấy phép hoạt động BYT số: <strong>08924/BYT-GPHĐ</strong></p>
-              <p>Phụ trách chuyên môn: <strong>ThS. BS. Nguyễn Hoàng Nam</strong></p>
+              <p>{locale === "vi" ? "Giấy phép hoạt động BYT số:" : "MoH Operating License:"} <strong>08924/BYT-GPHĐ</strong></p>
+              <p>{locale === "vi" ? "Phụ trách chuyên môn:" : "Chief Medical Officer:"} <strong>TS. BS. Nguyễn Minh Đức</strong></p>
             </div>
           </div>
 
@@ -36,16 +47,16 @@ export function Footer() {
           <div className="lg:col-span-3 space-y-3 text-xs">
             <h4 className="font-serif-luxury text-lg font-bold text-[#FAF7F2] flex items-center gap-2">
               <MapPin className="w-4 h-4 text-[#C5A880]" />
-              Chi Nhánh Hà Nội
+              {locale === "vi" ? "Chi Nhánh Hà Nội" : "Hanoi Clinic"}
             </h4>
             <p className="text-[#C6DACB]">
-              Tòa nhà Serene Tower, 68 Phố Tràng Thi, P. Hàng Bông, Q. Hoàn Kiếm, TP. Hà Nội
+              {t.footer.hnAddress}
             </p>
             <p className="text-[#C6DACB] flex items-center gap-1.5">
               <Phone className="w-3.5 h-3.5 text-[#C5A880]" /> (024) 3888 6868
             </p>
             <p className="text-[#C6DACB] flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-[#C5A880]" /> 08:30 - 20:00 (Thứ 2 - CN)
+              <Clock className="w-3.5 h-3.5 text-[#C5A880]" /> {t.footer.hoursDetail}
             </p>
           </div>
 
@@ -53,43 +64,43 @@ export function Footer() {
           <div className="lg:col-span-3 space-y-3 text-xs">
             <h4 className="font-serif-luxury text-lg font-bold text-[#FAF7F2] flex items-center gap-2">
               <MapPin className="w-4 h-4 text-[#C5A880]" />
-              Chi Nhánh TP. HCM
+              {locale === "vi" ? "Chi Nhánh TP. HCM" : "HCMC Clinic"}
             </h4>
             <p className="text-[#C6DACB]">
-              128 Đường Nguyễn Du, Phường Bến Thành, Quận 1, TP. Hồ Chí Minh
+              {t.footer.hcmAddress}
             </p>
             <p className="text-[#C6DACB] flex items-center gap-1.5">
               <Phone className="w-3.5 h-3.5 text-[#C5A880]" /> (028) 3999 8989
             </p>
             <p className="text-[#C6DACB] flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-[#C5A880]" /> 08:30 - 20:00 (Thứ 2 - CN)
+              <Clock className="w-3.5 h-3.5 text-[#C5A880]" /> {t.footer.hoursDetail}
             </p>
           </div>
 
           {/* Col 4: Quick Links */}
           <div className="lg:col-span-2 space-y-3 text-xs">
             <h4 className="font-serif-luxury text-lg font-bold text-[#FAF7F2]">
-              Dịch Vụ Chính
+              {t.footer.services}
             </h4>
             <ul className="space-y-2 text-[#C6DACB]">
-              <li><a href="#services" className="hover:text-white transition-colors">Dán Sứ Veneer</a></li>
-              <li><a href="#services" className="hover:text-white transition-colors">Niềng Răng Invisalign</a></li>
-              <li><a href="#services" className="hover:text-white transition-colors">Trồng Răng Implant</a></li>
-              <li><a href="#services" className="hover:text-white transition-colors">Tẩy Trắng Răng Laser</a></li>
-              <li><a href="#services" className="hover:text-white transition-colors">Nhổ Răng Khôn êm ái</a></li>
+              <li><Link href="/dich-vu/veneer" className="hover:text-white transition-colors">{t.services.items.veneer.title}</Link></li>
+              <li><Link href="/dich-vu/invisalign" className="hover:text-white transition-colors">{t.services.items.invisalign.title}</Link></li>
+              <li><Link href="/dich-vu/implant" className="hover:text-white transition-colors">{t.services.items.implant.title}</Link></li>
+              <li><Link href="/dich-vu/tay-trang-rang" className="hover:text-white transition-colors">{t.services.items.whitening.title}</Link></li>
+              <li><Link href="/dich-vu/spa-rang-mieng" className="hover:text-white transition-colors">{t.services.items.cleaning.title}</Link></li>
             </ul>
           </div>
         </div>
 
         {/* Bottom copyright */}
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between text-xs text-[#A9BDB0] gap-4">
-          <p>© 2026 SERENE Dental Spa. Tất cả quyền được bảo lưu.</p>
+          <p>{t.footer.copyright}</p>
           <div className="flex items-center gap-4">
-            <a href="#" className="hover:text-white transition-colors">Chính sách bảo mật</a>
+            <Link href="/bang-gia" className="hover:text-white transition-colors">{t.nav.pricing}</Link>
             <span>•</span>
-            <a href="#" className="hover:text-white transition-colors">Điều khoản dịch vụ</a>
+            <Link href="/thu-vien-anh" className="hover:text-white transition-colors">{t.nav.gallery}</Link>
             <span>•</span>
-            <a href="#" className="hover:text-white transition-colors">Chính sách bảo hành</a>
+            <Link href="/uu-dai" className="hover:text-white transition-colors">{t.nav.offers}</Link>
           </div>
         </div>
       </div>
