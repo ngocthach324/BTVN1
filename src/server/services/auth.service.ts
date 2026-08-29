@@ -121,15 +121,33 @@ export class AuthService {
         return { success: false, error: "Không thể tạo tài khoản lúc này. Vui lòng thử lại." };
       }
 
-      // 3. Nếu Supabase trả về identities rỗng hoặc user đã confirmed -> Đã có tài khoản
-      if (
-        (data.user.identities && data.user.identities.length === 0) ||
-        data.user.email_confirmed_at ||
-        data.user.confirmed_at
-      ) {
+      // 3. Nếu Supabase trả về identities rỗng -> Đã có tài khoản
+      if (data.user.identities && data.user.identities.length === 0) {
         return {
           success: false,
           error: "Email này đã được đăng ký trước đó. Vui lòng chuyển sang Đăng nhập.",
+        };
+      }
+
+      // 4. Nếu Supabase có session hoặc user đã được auto-confirmed (tắt Confirm email)
+      const isAutoConfirmed = Boolean(
+        data.session || (data.user.confirmed_at && data.user.identities && data.user.identities.length > 0)
+      );
+
+      if (isAutoConfirmed) {
+        return {
+          success: true,
+          requiresOtp: false,
+          message: "Đăng ký tài khoản thành công!",
+          user: {
+            id: data.user.id,
+            email: data.user.email,
+            fullName:
+              (data.user.user_metadata?.full_name as string) ||
+              cleanName ||
+              cleanEmail.split("@")[0] ||
+              "Bệnh nhân",
+          },
         };
       }
 

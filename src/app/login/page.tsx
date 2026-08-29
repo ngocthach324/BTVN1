@@ -115,12 +115,21 @@ export default function LoginPage() {
           return;
         }
 
-        // Chuyển sang bước xác thực OTP
-        setMode("otp");
-        setResendCountdown(60);
-        setInfoMessage(
-          `Mã xác thực OTP 6 số đã được gửi tới hộp thư ${cleanEmail}.`
-        );
+        if (res.requiresOtp) {
+          // Chuyển sang bước xác thực OTP nếu Supabase bật Confirm Email
+          setMode("otp");
+          setResendCountdown(60);
+          setInfoMessage(
+            `Mã xác thực OTP 6 số đã được gửi tới hộp thư ${cleanEmail}.`
+          );
+        } else {
+          // Đăng ký thành công & tự động đăng nhập nếu tắt Confirm Email
+          setSubmitted(true);
+          setTimeout(() => {
+            router.push("/");
+            router.refresh();
+          }, 1000);
+        }
       }
     } catch (err: unknown) {
       const errorMsg =
