@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Calendar,
   Clock,
@@ -34,17 +35,20 @@ import {
   Loader2,
 } from "lucide-react";
 import {
-  mockPatientProfile,
   mockPatientAppointments,
   mockPendingPayments,
   mockPaymentHistory,
+  getPatientClinicalData,
 } from "@/data/patientProfileData";
 import type { PatientAppointmentItem, PendingPaymentItem } from "@/types";
 import { createClient } from "@/lib/supabase/client";
+import { useAuth } from "@/context/AuthContext";
 
 type ViewMode = "overview" | "payment" | "booking" | "account";
 
 export default function PatientProfilePage() {
+  const router = useRouter();
+  const { signOut } = useAuth();
   const [currentView, setCurrentView] = useState<ViewMode>("overview");
   const [activeTab, setActiveTab] = useState<"all" | "upcoming" | "completed">("all");
   const [selectedAppointment, setSelectedAppointment] = useState<PatientAppointmentItem | null>(null);
@@ -57,13 +61,13 @@ export default function PatientProfilePage() {
 
   // Form Account Data matching EXACTLY public.profiles schema
   const [accountData, setAccountData] = useState({
-    fullName: mockPatientProfile.fullName,
-    phone: mockPatientProfile.phone,
-    email: mockPatientProfile.email,
-    dateOfBirth: "2000-06-25",
+    fullName: "",
+    phone: "",
+    email: "",
+    dateOfBirth: "",
     gender: "male" as "male" | "female" | "other",
-    address: mockPatientProfile.address,
-    medicalHistory: "Không có tiền sử dị ứng thuốc tê, nhạy cảm nhẹ với thức ăn quá lạnh",
+    address: "",
+    medicalHistory: "",
   });
 
   // Payment state
@@ -83,8 +87,6 @@ export default function PatientProfilePage() {
   const [bookingSuccess, setBookingSuccess] = useState(false);
   const [bookingLoading, setBookingLoading] = useState(false);
 
-  const profile = mockPatientProfile;
-
   // Load active logged-in user profile from Supabase on mount
   useEffect(() => {
     async function loadUserProfile() {
@@ -102,6 +104,12 @@ export default function PatientProfilePage() {
             .single();
 
           if (dbProfile) {
+            // Nếu tài khoản là doctor hoặc admin, tự động chuyển sang trang doctor-profile
+            if (dbProfile.role === "doctor" || dbProfile.role === "admin") {
+              router.replace("/doctor-profile");
+              return;
+            }
+
             setAccountData({
               fullName: dbProfile.full_name || user.user_metadata?.full_name || "",
               phone: dbProfile.phone || user.phone || "",
@@ -121,7 +129,23 @@ export default function PatientProfilePage() {
     loadUserProfile();
   }, []);
 
-  const filteredAppointments = mockPatientAppointments.filter((apt) => {
+  // Lắng nghe thay đổi từ Doctor Profile CRUD để cập nhật thời gian thực
+  const [, setDataVersion] = useState(0);
+  useEffect(() => {
+    const handleSync = () => setDataVersion((v) => v + 1);
+    window.addEventListener("storage", handleSync);
+    window.addEventListener("focus", handleSync);
+    return () => {
+      window.removeEventListener("storage", handleSync);
+      window.removeEventListener("focus", handleSync);
+    };
+  }, []);
+
+  // Lấy dữ liệu y khoa điều trị & bác sĩ phụ trách từ hệ thống Doctor CRUD (theo Email / SĐT)
+  const clinicalData = getPatientClinicalData(accountData.email, accountData.phone);
+  const patientAppointments = clinicalData ? mockPatientAppointments : [];
+
+  const filteredAppointments = patientAppointments.filter((apt) => {
     const matchesTab =
       activeTab === "all"
         ? true
@@ -350,13 +374,14 @@ export default function PatientProfilePage() {
 
         {/* Bottom Sidebar: Logout */}
         <div className="p-6 border-t border-[#E8DFD1]">
-          <Link
-            href="/login"
-            className="flex items-center gap-2.5 px-3.5 py-2 text-[#C04242] hover:text-red-700 text-xs font-semibold transition-colors"
+          <button
+            type="button"
+            onClick={() => signOut()}
+            className="w-full flex items-center gap-2.5 px-3.5 py-2 text-[#C04242] hover:text-red-700 text-xs font-semibold transition-colors cursor-pointer text-left"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>Đăng xuất</span>
-          </Link>
+          </button>
         </div>
       </aside>
 
@@ -473,122 +498,240 @@ export default function PatientProfilePage() {
                   <span className="text-[#8C7355]">SERENE VIP CARE</span>
                 </p>
                 <h1 className="text-2xl sm:text-3xl font-serif-luxury font-bold text-[#232926] tracking-tight">
-                  Chào {accountData.fullName.split(" ").pop()}, chúc bạn một ngày rạng rỡ cùng nụ cười! ✨
+                  Chào {accountData.fullName ? accountData.fullName.trim().split(" ").pop() : "Quý khách"}, chúc bạn một ngày rạng rỡ cùng nụ cười! ✨
                 </h1>
               </div>
 
-              {/* Overview Cards */}
+              {/* Overview Cards (4 Cards: Tiến độ điều trị, Lịch tái khám, Chỉ số nha chu, Bác sĩ phụ trách) */}
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
                 {/* CARD 1: TIẾN ĐỘ ĐIỀU TRỊ */}
-                <div className="relative rounded-3xl p-6 bg-gradient-to-br from-[#385A48] via-[#2D4A3B] to-[#20362B] text-white shadow-lg shadow-[#385A48]/15 overflow-hidden group flex flex-col justify-between">
-                  <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full blur-2xl pointer-events-none" />
-                  <div className="relative z-10 space-y-3">
-                    <div className="text-xs font-bold text-[#D2E2D8] tracking-wider uppercase">
-                      <span>TIẾN ĐỘ ĐIỀU TRỊ</span>
-                    </div>
-
-                    <div className="flex items-baseline">
-                      <span className="text-4xl sm:text-5xl font-extrabold text-white tracking-tight font-mono">
-                        {profile.activeTreatment.progressPercentage}%
-                      </span>
-                    </div>
-
-                    {/* Progress Bar */}
-                    <div className="w-full h-2 rounded-full bg-black/25 overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-[#8BE3B2] to-[#EAD8B5] transition-all duration-1000"
-                        style={{ width: `${profile.activeTreatment.progressPercentage}%` }}
-                      />
-                    </div>
-                  </div>
-                  <div className="pt-3 border-t border-white/15 text-[11px] text-[#E0EBE4] flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-[#8BE3B2]" />
-                    <span>Đang tiến triển thuận lợi</span>
-                  </div>
-                </div>
-
-                {/* CARD 2: ĐẾM NGƯỢC LỊCH TÁI KHÁM */}
-                <div className="relative rounded-3xl p-6 bg-white border border-[#E8DFD1] shadow-sm shadow-black/5 flex flex-col justify-between">
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between text-xs font-bold text-[#70675D] tracking-wider uppercase">
-                      <span>TÁI KHÁM TIẾP THEO</span>
-                      <Calendar className="w-4 h-4 text-[#C5A880]" />
-                    </div>
-                    <div>
-                      <div className="flex items-baseline gap-1.5">
-                        <span className="text-4xl font-black text-[#385A48] tracking-tight font-mono">
-                          08
-                        </span>
-                        <span className="text-xs text-[#8C6016] font-bold uppercase">Ngày nữa</span>
+                {clinicalData ? (
+                  <div className="relative rounded-3xl p-6 bg-gradient-to-br from-[#385A48] via-[#2D4A3B] to-[#20362B] text-white shadow-lg shadow-[#385A48]/15 overflow-hidden group flex flex-col justify-between">
+                    <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full blur-2xl pointer-events-none" />
+                    <div className="relative z-10 space-y-3">
+                      <div className="text-xs font-bold text-[#D2E2D8] tracking-wider uppercase">
+                        <span>TIẾN ĐỘ ĐIỀU TRỊ</span>
                       </div>
-                      <p className="text-xs text-[#232926] font-bold mt-1">
-                        05/09/2026 · 09:30 Sáng
-                      </p>
-                    </div>
-                  </div>
-                  <div className="pt-3 border-t border-[#F2ECE2] flex items-center justify-between text-[11px]">
-                    <span className="text-[#70675D]">Ghế VIP Hoàn Kiếm</span>
-                    <span className="text-[#2D8B55] font-bold">Đã xác nhận</span>
-                  </div>
-                </div>
 
-                {/* CARD 3: CHỈ SỐ NHA CHU */}
-                <div className="relative rounded-3xl p-6 bg-white border border-[#E8DFD1] shadow-sm shadow-black/5 flex flex-col justify-between">
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between text-xs font-bold text-[#70675D] tracking-wider uppercase">
-                      <span>CHỈ SỐ NHA CHU</span>
-                      <Activity className="w-4 h-4 text-[#385A48]" />
-                    </div>
-                    <div className="flex items-baseline gap-2">
-                      <span className="text-4xl font-black text-[#2D8B55] tracking-tight font-mono">
-                        {profile.oralHealthScore.score}
-                      </span>
-                      <span className="text-xs text-[#70675D] font-medium">/ 100 Điểm</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 text-xs text-[#232926] font-semibold">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-[#2D8B55]" />
-                      <span>Tình trạng: {profile.oralHealthScore.status}</span>
-                    </div>
-                  </div>
-                  <div className="pt-3 border-t border-[#F2ECE2] text-[11px] text-[#8A6836] flex items-center gap-1 font-medium">
-                    <Sparkles className="w-3 h-3 text-[#C5A880]" />
-                    <span>Kiên trì chăm sóc mỗi ngày vì nụ cười rạng rỡ!</span>
-                  </div>
-                </div>
+                      <div className="flex items-baseline">
+                        <span className="text-4xl sm:text-5xl font-extrabold text-white tracking-tight font-mono">
+                          {clinicalData.activeTreatment.progressPercentage}%
+                        </span>
+                      </div>
 
-                {/* CARD 4: BÁC SĨ PHỤ TRÁCH */}
-                <div className="relative rounded-3xl p-6 bg-white border border-[#E8DFD1] shadow-sm shadow-black/5 flex flex-col justify-between">
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between text-xs font-bold text-[#70675D] tracking-wider uppercase">
-                      <span>BÁC SĨ PHỤ TRÁCH</span>
-                      <ShieldCheck className="w-4 h-4 text-[#385A48]" />
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <div className="relative w-12 h-12 rounded-2xl overflow-hidden border-2 border-[#385A48]/30 flex-shrink-0">
-                        <Image
-                          src={profile.primaryDoctor.avatarUrl}
-                          alt={profile.primaryDoctor.name}
-                          fill
-                          className="object-cover"
+                      {/* Progress Bar */}
+                      <div className="w-full h-2 rounded-full bg-black/25 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-[#8BE3B2] to-[#EAD8B5] transition-all duration-1000"
+                          style={{ width: `${clinicalData.activeTreatment.progressPercentage}%` }}
                         />
                       </div>
-                      <div className="min-w-0">
-                        <h4 className="text-xs font-bold text-[#232926] truncate">
-                          {profile.primaryDoctor.name}
-                        </h4>
-                        <p className="text-[11px] text-[#70675D] truncate">
-                          {profile.primaryDoctor.title}
-                        </p>
-                        <p className="text-[10px] text-[#8A6836] font-semibold truncate mt-0.5">
-                          {profile.primaryDoctor.specialty}
+                    </div>
+                    <div className="pt-3 border-t border-white/15 text-[11px] text-[#E0EBE4] flex items-center justify-between">
+                      <div className="flex items-center gap-1">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-[#8BE3B2]" />
+                        <span>{clinicalData.activeTreatment.currentStep} / {clinicalData.activeTreatment.totalSteps}</span>
+                      </div>
+                      <span className="text-[#A3CFB8] text-[10px] font-semibold">{clinicalData.patientRecord.statusText}</span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="relative rounded-3xl p-6 bg-gradient-to-br from-[#385A48]/90 via-[#2D4A3B]/90 to-[#20362B]/90 text-white shadow-lg shadow-[#385A48]/10 overflow-hidden flex flex-col justify-between">
+                    <div className="absolute top-0 right-0 w-32 h-32 bg-white/5 rounded-full blur-2xl pointer-events-none" />
+                    <div className="relative z-10 space-y-3">
+                      <div className="text-xs font-bold text-[#D2E2D8] tracking-wider uppercase flex items-center justify-between">
+                        <span>TIẾN ĐỘ ĐIỀU TRỊ</span>
+                        <Info className="w-3.5 h-3.5 text-[#A3CFB8]/70" />
+                      </div>
+
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-4xl font-extrabold text-white/70 tracking-tight font-mono">
+                          --%
+                        </span>
+                        <span className="text-xs text-[#D2E2D8]/80 font-medium">Chưa có phác đồ</span>
+                      </div>
+
+                      {/* Empty Progress Bar */}
+                      <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden border border-white/10" />
+                    </div>
+                    <div className="pt-3 border-t border-white/15 text-[11px] text-[#E0EBE4]/85 flex items-center gap-1.5">
+                      <Activity className="w-3.5 h-3.5 text-[#8BE3B2]" />
+                      <span>Bác sĩ sẽ lập phác đồ sau buổi khám</span>
+                    </div>
+                  </div>
+                )}
+
+                {/* CARD 2: ĐẾM NGƯỢC LỊCH TÁI KHÁM */}
+                {clinicalData ? (
+                  <div className="relative rounded-3xl p-6 bg-white border border-[#E8DFD1] shadow-sm shadow-black/5 flex flex-col justify-between">
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between text-xs font-bold text-[#70675D] tracking-wider uppercase">
+                        <span>TÁI KHÁM TIẾP THEO</span>
+                        <Calendar className="w-4 h-4 text-[#C5A880]" />
+                      </div>
+                      <div>
+                        <div className="flex items-baseline gap-1.5">
+                          <span className="text-4xl font-black text-[#385A48] tracking-tight font-mono">
+                            08
+                          </span>
+                          <span className="text-xs text-[#8C6016] font-bold uppercase">Ngày nữa</span>
+                        </div>
+                        <p className="text-xs text-[#232926] font-bold mt-1">
+                          {clinicalData.nextAppointment.formattedDate}
                         </p>
                       </div>
                     </div>
+                    <div className="pt-3 border-t border-[#F2ECE2] flex items-center justify-between text-[11px]">
+                      <span className="text-[#70675D]">{clinicalData.nextAppointment.branch}</span>
+                      <span className="text-[#2D8B55] font-bold">{clinicalData.nextAppointment.statusText}</span>
+                    </div>
                   </div>
-                  <div className="pt-3 border-t border-[#F2ECE2] flex items-center justify-between text-[11px] text-[#5C5248]">
-                    <span className="italic font-medium">SERENE – Nâng niu từng nụ cười nguyên bản</span>
+                ) : (
+                  <div className="relative rounded-3xl p-6 bg-white border border-[#E8DFD1] shadow-sm shadow-black/5 flex flex-col justify-between">
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between text-xs font-bold text-[#70675D] tracking-wider uppercase">
+                        <span>TÁI KHÁM TIẾP THEO</span>
+                        <Calendar className="w-4 h-4 text-[#C5A880]" />
+                      </div>
+                      <div>
+                        <div className="flex items-baseline gap-1.5">
+                          <span className="text-4xl font-black text-[#8A7F73] tracking-tight font-mono">
+                            --
+                          </span>
+                          <span className="text-xs text-[#8A7F73] font-medium">Chưa có lịch</span>
+                        </div>
+                        <p className="text-xs text-[#70675D] mt-1">
+                          Chưa có lịch hẹn tái khám nào
+                        </p>
+                      </div>
+                    </div>
+                    <div className="pt-3 border-t border-[#F2ECE2] flex items-center justify-between text-[11px]">
+                      <button
+                        onClick={() => {
+                          setCurrentView("booking");
+                          setBookingSuccess(false);
+                        }}
+                        className="text-[#385A48] hover:text-[#274133] font-bold flex items-center gap-1 hover:underline cursor-pointer"
+                      >
+                        <span>Đặt lịch khám ngay</span>
+                        <span>→</span>
+                      </button>
+                    </div>
                   </div>
-                </div>
+                )}
+
+                {/* CARD 3: CHỈ SỐ NHA CHU */}
+                {clinicalData ? (
+                  <div className="relative rounded-3xl p-6 bg-white border border-[#E8DFD1] shadow-sm shadow-black/5 flex flex-col justify-between">
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between text-xs font-bold text-[#70675D] tracking-wider uppercase">
+                        <span>CHỈ SỐ NHA CHU</span>
+                        <Activity className="w-4 h-4 text-[#385A48]" />
+                      </div>
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-4xl font-black text-[#2D8B55] tracking-tight font-mono">
+                          {clinicalData.oralHealthScore.score}
+                        </span>
+                        <span className="text-xs text-[#70675D] font-medium">/ 100 Điểm</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-xs text-[#232926] font-semibold">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-[#2D8B55]" />
+                        <span>Tình trạng: {clinicalData.oralHealthScore.status}</span>
+                      </div>
+                    </div>
+                    <div className="pt-3 border-t border-[#F2ECE2] text-[11px] text-[#8A6836] flex items-center gap-1 font-medium">
+                      <Sparkles className="w-3 h-3 text-[#C5A880]" />
+                      <span>Kiên trì chăm sóc mỗi ngày vì nụ cười rạng rỡ!</span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="relative rounded-3xl p-6 bg-white border border-[#E8DFD1] shadow-sm shadow-black/5 flex flex-col justify-between">
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between text-xs font-bold text-[#70675D] tracking-wider uppercase">
+                        <span>CHỈ SỐ NHA CHU</span>
+                        <Activity className="w-4 h-4 text-[#8A7F73]" />
+                      </div>
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-4xl font-black text-[#8A7F73] tracking-tight font-mono">
+                          --
+                        </span>
+                        <span className="text-xs text-[#70675D] font-medium">/ 100 Điểm</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-xs text-[#70675D] font-medium">
+                        <Info className="w-3.5 h-3.5 text-[#C5A880]" />
+                        <span>Chưa có đánh giá y khoa</span>
+                      </div>
+                    </div>
+                    <div className="pt-3 border-t border-[#F2ECE2] text-[11px] text-[#8A6836] flex items-center gap-1 font-medium">
+                      <Sparkles className="w-3 h-3 text-[#C5A880]" />
+                      <span>Bác sĩ sẽ kiểm tra và chấm điểm khi thăm khám</span>
+                    </div>
+                  </div>
+                )}
+
+                {/* CARD 4: BÁC SĨ PHỤ TRÁCH */}
+                {clinicalData ? (
+                  <div className="relative rounded-3xl p-6 bg-white border border-[#E8DFD1] shadow-sm shadow-black/5 flex flex-col justify-between">
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between text-xs font-bold text-[#70675D] tracking-wider uppercase">
+                        <span>BÁC SĨ PHỤ TRÁCH</span>
+                        <ShieldCheck className="w-4 h-4 text-[#385A48]" />
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <div className="relative w-12 h-12 rounded-2xl overflow-hidden border-2 border-[#385A48]/30 flex-shrink-0">
+                          <Image
+                            src={clinicalData.primaryDoctor.avatarUrl}
+                            alt={clinicalData.primaryDoctor.name}
+                            fill
+                            className="object-cover"
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <h4 className="text-xs font-bold text-[#232926] truncate">
+                            {clinicalData.primaryDoctor.name}
+                          </h4>
+                          <p className="text-[11px] text-[#70675D] truncate">
+                            {clinicalData.primaryDoctor.title}
+                          </p>
+                          <p className="text-[10px] text-[#8A6836] font-semibold truncate mt-0.5">
+                            {clinicalData.primaryDoctor.specialty}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="pt-3 border-t border-[#F2ECE2] flex items-center justify-between text-[11px] text-[#5C5248]">
+                      <span className="italic font-medium">SERENE – Nâng niu từng nụ cười nguyên bản</span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="relative rounded-3xl p-6 bg-white border border-[#E8DFD1] shadow-sm shadow-black/5 flex flex-col justify-between">
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between text-xs font-bold text-[#70675D] tracking-wider uppercase">
+                        <span>BÁC SĨ PHỤ TRÁCH</span>
+                        <ShieldCheck className="w-4 h-4 text-[#8A7F73]" />
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <div className="w-12 h-12 rounded-2xl bg-[#EBF2ED] border border-[#C6DACB] flex items-center justify-center flex-shrink-0 text-[#385A48]">
+                          <Stethoscope className="w-6 h-6" />
+                        </div>
+                        <div className="min-w-0">
+                          <h4 className="text-xs font-bold text-[#232926] truncate">
+                            Chưa phân công bác sĩ
+                          </h4>
+                          <p className="text-[11px] text-[#70675D] truncate">
+                            Đội ngũ Chuyên gia SERENE
+                          </p>
+                          <p className="text-[10px] text-[#8A6836] font-semibold truncate mt-0.5">
+                            Sẽ chỉ định sau khi thăm khám
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="pt-3 border-t border-[#F2ECE2] flex items-center justify-between text-[11px] text-[#5C5248]">
+                      <span className="italic font-medium">SERENE – Nâng niu từng nụ cười nguyên bản</span>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Bảng Lịch Khám & Tái Khám */}
@@ -614,7 +757,7 @@ export default function PatientProfilePage() {
                           : "text-[#70675D] hover:text-[#232926]"
                       }`}
                     >
-                      Tất cả ({mockPatientAppointments.length})
+                      Tất cả ({patientAppointments.length})
                     </button>
                     <button
                       onClick={() => setActiveTab("upcoming")}
@@ -624,7 +767,7 @@ export default function PatientProfilePage() {
                           : "text-[#70675D] hover:text-[#232926]"
                       }`}
                     >
-                      Sắp diễn ra (2)
+                      Sắp diễn ra ({patientAppointments.filter((a) => a.status === "upcoming").length})
                     </button>
                     <button
                       onClick={() => setActiveTab("completed")}
@@ -634,7 +777,7 @@ export default function PatientProfilePage() {
                           : "text-[#70675D] hover:text-[#232926]"
                       }`}
                     >
-                      Đã khám xong (3)
+                      Đã khám xong ({patientAppointments.filter((a) => a.status === "completed").length})
                     </button>
                   </div>
                 </div>
@@ -655,87 +798,113 @@ export default function PatientProfilePage() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#F2ECE2] text-xs">
-                        {filteredAppointments.map((apt) => (
-                          <tr
-                            key={apt.id}
-                            className="hover:bg-[#FAF7F2]/80 transition-colors group cursor-pointer"
-                            onClick={() => setSelectedAppointment(apt)}
-                          >
-                            <td className="py-4 px-5 whitespace-nowrap">
-                              <div className="flex items-center gap-2.5">
-                                <div className="w-8 h-8 rounded-xl bg-[#EBF2ED] border border-[#C6DACB] flex items-center justify-center text-[#385A48]">
-                                  <Clock className="w-4 h-4" />
+                        {filteredAppointments.length === 0 ? (
+                          <tr>
+                            <td colSpan={7} className="py-12 px-6 text-center">
+                              <div className="max-w-md mx-auto space-y-3">
+                                <div className="w-12 h-12 rounded-2xl bg-[#F5EFE6] border border-[#E8DFD1] mx-auto flex items-center justify-center text-[#8A6836]">
+                                  <Calendar className="w-6 h-6" />
                                 </div>
-                                <div>
-                                  <p className="font-bold text-[#232926] text-xs">{apt.appointmentDate}</p>
-                                  <p className="text-[11px] text-[#70675D] font-mono">
-                                    {apt.startTime} - {apt.endTime}
-                                  </p>
-                                </div>
+                                <h4 className="text-sm font-bold text-[#232926]">Chưa có lịch khám nào</h4>
+                                <p className="text-xs text-[#70675D]">
+                                  Bạn chưa có lịch hẹn khám nào được ghi nhận. Hãy đặt lịch hẹn để đội ngũ bác sĩ SERENE phục vụ bạn chu đáo nhất.
+                                </p>
+                                <button
+                                  onClick={() => {
+                                    setCurrentView("booking");
+                                    setBookingSuccess(false);
+                                  }}
+                                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#385A48] hover:bg-[#274133] text-white text-xs font-bold transition-all shadow-sm cursor-pointer"
+                                >
+                                  <Stethoscope className="w-4 h-4" />
+                                  <span>Đặt lịch hẹn ngay</span>
+                                </button>
                               </div>
-                            </td>
-
-                            <td className="py-4 px-5">
-                              <p className="font-bold text-[#232926] line-clamp-1">{apt.serviceName}</p>
-                              <p className="text-[11px] text-[#8A6836] font-medium line-clamp-1 mt-0.5">
-                                {apt.stageName}
-                              </p>
-                            </td>
-
-                            <td className="py-4 px-5 whitespace-nowrap">
-                              <div className="flex items-center gap-2.5">
-                                <div className="relative w-7 h-7 rounded-full overflow-hidden border border-[#385A48]">
-                                  <Image
-                                    src={apt.doctor.avatarUrl}
-                                    alt={apt.doctor.name}
-                                    fill
-                                    className="object-cover"
-                                  />
-                                </div>
-                                <span className="font-medium text-[#232926]">{apt.doctor.name}</span>
-                              </div>
-                            </td>
-
-                            <td className="py-4 px-5 whitespace-nowrap">
-                              <div className="flex items-center gap-1.5 text-[#5C5248]">
-                                <MapPin className="w-3.5 h-3.5 text-[#385A48] flex-shrink-0" />
-                                <span className="truncate max-w-[150px]">{apt.roomName}</span>
-                              </div>
-                            </td>
-
-                            <td className="py-4 px-5 max-w-xs">
-                              <p className="text-[#63594F] text-[11px] line-clamp-2 italic">
-                                &ldquo;{apt.dentistNotes}&rdquo;
-                              </p>
-                            </td>
-
-                            <td className="py-4 px-5 whitespace-nowrap text-center">
-                              {apt.status === "upcoming" ? (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FAF0DC] text-[#8C6016] border border-[#E8D4B0] font-bold text-[10px]">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-[#C5A880] animate-pulse" />
-                                  {apt.statusText}
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#EBF5EF] text-[#247A47] border border-[#C5E8D2] font-bold text-[10px]">
-                                  <CheckCircle2 className="w-3 h-3" />
-                                  {apt.statusText}
-                                </span>
-                              )}
-                            </td>
-
-                            <td className="py-4 px-5 text-right whitespace-nowrap">
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setSelectedAppointment(apt);
-                                }}
-                                className="px-3 py-1.5 rounded-xl bg-[#FAF7F2] hover:bg-[#385A48] text-[#385A48] hover:text-white border border-[#E0D7CB] hover:border-[#385A48] text-[11px] font-bold transition-all cursor-pointer"
-                              >
-                                Xem Chỉ Dẫn
-                              </button>
                             </td>
                           </tr>
-                        ))}
+                        ) : (
+                          filteredAppointments.map((apt) => (
+                            <tr
+                              key={apt.id}
+                              className="hover:bg-[#FAF7F2]/80 transition-colors group cursor-pointer"
+                              onClick={() => setSelectedAppointment(apt)}
+                            >
+                              <td className="py-4 px-5 whitespace-nowrap">
+                                <div className="flex items-center gap-2.5">
+                                  <div className="w-8 h-8 rounded-xl bg-[#EBF2ED] border border-[#C6DACB] flex items-center justify-center text-[#385A48]">
+                                    <Clock className="w-4 h-4" />
+                                  </div>
+                                  <div>
+                                    <p className="font-bold text-[#232926] text-xs">{apt.appointmentDate}</p>
+                                    <p className="text-[11px] text-[#70675D] font-mono">
+                                      {apt.startTime} - {apt.endTime}
+                                    </p>
+                                  </div>
+                                </div>
+                              </td>
+
+                              <td className="py-4 px-5">
+                                <p className="font-bold text-[#232926] line-clamp-1">{apt.serviceName}</p>
+                                <p className="text-[11px] text-[#8A6836] font-medium line-clamp-1 mt-0.5">
+                                  {apt.stageName}
+                                </p>
+                              </td>
+
+                              <td className="py-4 px-5 whitespace-nowrap">
+                                <div className="flex items-center gap-2.5">
+                                  <div className="relative w-7 h-7 rounded-full overflow-hidden border border-[#385A48]">
+                                    <Image
+                                      src={apt.doctor.avatarUrl}
+                                      alt={apt.doctor.name}
+                                      fill
+                                      className="object-cover"
+                                    />
+                                  </div>
+                                  <span className="font-medium text-[#232926]">{apt.doctor.name}</span>
+                                </div>
+                              </td>
+
+                              <td className="py-4 px-5 whitespace-nowrap">
+                                <div className="flex items-center gap-1.5 text-[#5C5248]">
+                                  <MapPin className="w-3.5 h-3.5 text-[#385A48] flex-shrink-0" />
+                                  <span className="truncate max-w-[150px]">{apt.roomName}</span>
+                                </div>
+                              </td>
+
+                              <td className="py-4 px-5 max-w-xs">
+                                <p className="text-[#63594F] text-[11px] line-clamp-2 italic">
+                                  &ldquo;{apt.dentistNotes}&rdquo;
+                                </p>
+                              </td>
+
+                              <td className="py-4 px-5 whitespace-nowrap text-center">
+                                {apt.status === "upcoming" ? (
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FAF0DC] text-[#8C6016] border border-[#E8D4B0] font-bold text-[10px]">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-[#C5A880] animate-pulse" />
+                                    {apt.statusText}
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#EBF5EF] text-[#247A47] border border-[#C5E8D2] font-bold text-[10px]">
+                                    <CheckCircle2 className="w-3 h-3" />
+                                    {apt.statusText}
+                                  </span>
+                                )}
+                              </td>
+
+                              <td className="py-4 px-5 text-right whitespace-nowrap">
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setSelectedAppointment(apt);
+                                  }}
+                                  className="px-3 py-1.5 rounded-xl bg-[#FAF7F2] hover:bg-[#385A48] text-[#385A48] hover:text-white border border-[#E0D7CB] hover:border-[#385A48] text-[11px] font-bold transition-all cursor-pointer"
+                                >
+                                  Xem Chỉ Dẫn
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        )}
                       </tbody>
                     </table>
                   </div>

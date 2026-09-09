@@ -39,15 +39,38 @@ export class AuthService {
         return { success: false, error: "Không tìm thấy thông tin tài khoản." };
       }
 
+      // Tự phục hồi Profile nếu lỡ bị xóa trong bảng public.profiles
+      const { data: existingProfile } = await supabase
+        .from("profiles")
+        .select("full_name, role")
+        .eq("id", data.user.id)
+        .maybeSingle();
+
+      const userName =
+        existingProfile?.full_name ||
+        (data.user.user_metadata?.full_name as string) ||
+        data.user.email?.split("@")[0] ||
+        "Bệnh nhân";
+
+      const userRole = (existingProfile?.role as "patient" | "doctor" | "admin") || "patient";
+
+      if (!existingProfile) {
+        await supabase.from("profiles").upsert({
+          id: data.user.id,
+          email: data.user.email,
+          full_name: userName,
+          phone: data.user.phone || null,
+          role: "patient",
+        });
+      }
+
       return {
         success: true,
         user: {
           id: data.user.id,
           email: data.user.email,
-          fullName:
-            (data.user.user_metadata?.full_name as string) ||
-            data.user.email?.split("@")[0] ||
-            "Bệnh nhân",
+          fullName: userName,
+          role: userRole,
         },
       };
     } catch (err: unknown) {
@@ -112,6 +135,20 @@ export class AuthService {
           return {
             success: false,
             error: "Email này đã được đăng ký trước đó. Vui lòng chuyển sang Đăng nhập.",
+          };
+        }
+        if (
+          error.message.includes("Error sending confirmation email") ||
+          error.message.includes("sending confirmation") ||
+          error.message.includes("smtp") ||
+          error.message.includes("SMTP") ||
+          error.message.includes("email rate limit") ||
+          error.message.includes("Email rate limit")
+        ) {
+          return {
+            success: false,
+            error:
+              "Không thể gửi email xác thực lúc này. Vui lòng thử lại sau ít phút hoặc liên hệ hỗ trợ.",
           };
         }
         return { success: false, error: error.message || "Đăng ký không thành công." };
@@ -212,6 +249,20 @@ export class AuthService {
         return { success: false, error: "Không thể xác thực tài khoản lúc này." };
       }
 
+      // Đảm bảo tạo/cập nhật bản ghi trong profiles khi verify OTP
+      const userName =
+        (data.user.user_metadata?.full_name as string) ||
+        data.user.email?.split("@")[0] ||
+        "Bệnh nhân";
+
+      await supabase.from("profiles").upsert({
+        id: data.user.id,
+        email: data.user.email,
+        full_name: userName,
+        phone: data.user.phone || null,
+        role: "patient",
+      });
+
       return {
         success: true,
         requiresOtp: false,
@@ -219,10 +270,7 @@ export class AuthService {
         user: {
           id: data.user.id,
           email: data.user.email,
-          fullName:
-            (data.user.user_metadata?.full_name as string) ||
-            data.user.email?.split("@")[0] ||
-            "Bệnh nhân",
+          fullName: userName,
         },
       };
     } catch (err: unknown) {

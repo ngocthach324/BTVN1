@@ -98,7 +98,12 @@ export default function LoginPage() {
 
         setSubmitted(true);
         setTimeout(() => {
-          router.push("/");
+          const role = res.user?.role;
+          if (role === "doctor" || role === "admin") {
+            router.push("/doctor-profile");
+          } else {
+            router.push("/patient-profile");
+          }
           router.refresh();
         }, 1000);
       } else if (mode === "register") {
@@ -171,7 +176,7 @@ export default function LoginPage() {
 
       setSubmitted(true);
       setTimeout(() => {
-        router.push("/");
+        router.push("/patient-profile");
         router.refresh();
       }, 1000);
     } catch (err: unknown) {

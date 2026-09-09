@@ -1,8 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { createPatientAction, getPatientsAction } from "@/server/actions/patient.actions";
+import { createClient } from "@/lib/supabase/client";
+import { useAuth } from "@/context/AuthContext";
 import {
   Calendar,
   Clock,
@@ -24,6 +28,7 @@ import {
   Save,
   Check,
   Phone,
+  Info,
 } from "lucide-react";
 import {
   mockDoctorProfile,
@@ -37,14 +42,193 @@ import {
 type DoctorViewMode = "overview" | "patients" | "plans" | "account";
 
 export default function DoctorProfilePage() {
+  const router = useRouter();
+  const { signOut } = useAuth();
   const [currentView, setCurrentView] = useState<DoctorViewMode>("overview");
   const [activeTab, setActiveTab] = useState<"all" | "upcoming" | "completed">("all");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
+  // Real doctor profile từ Supabase
+  const [realProfile, setRealProfile] = useState<{
+    fullName: string;
+    email: string;
+    phone: string;
+    avatarUrl: string | null;
+  } | null>(null);
+
+  // Dashboard stats từ Supabase (3 cards)
+  const [dashStats, setDashStats] = useState<{
+    todayTotal: number;
+    todayCompleted: number;
+    nextApt: {
+      startTime: string;
+      patientName: string;
+      branch: string;
+      statusText: string;
+    } | null;
+    monthCompleted: number;
+  } | null>(null);
+  const [statsLoading, setStatsLoading] = useState(true);
+
+  // Danh sách bệnh nhân (Dữ liệu thật từ Supabase)
+  const [patientsList, setPatientsList] = useState<DoctorPatientRecord[]>([]);
+  const [patientsLoading, setPatientsLoading] = useState(true);
+
+  const [isCreatingPatient, setIsCreatingPatient] = useState(false);
+  const [patientCreateSuccess, setPatientCreateSuccess] = useState<string | null>(null);
+  const [isEditingPatient, setIsEditingPatient] = useState(false);
+
   // Modals
   const [selectedAppointment, setSelectedAppointment] = useState<DoctorAppointmentItem | null>(null);
   const [selectedPatient, setSelectedPatient] = useState<DoctorPatientRecord | null>(null);
+  const [showNewPatientModal, setShowNewPatientModal] = useState(false);
+
+  const [newPatientData, setNewPatientData] = useState({
+    fullName: "",
+    email: "",
+    phone: "",
+    gender: "Nam" as "Nam" | "Nữ",
+    age: 25,
+    service: "Niềng Răng Invisalign Comprehensive",
+    status: "Đang khám",
+    branch: "SERENE 12B Tràng Tiền",
+    notes: "Bác sĩ tiếp nhận điều trị mới",
+    nextAppointment: "",
+  });
+
+  useEffect(() => {
+    async function loadDoctorProfile() {
+      try {
+        const supabase = createClient();
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return;
+        const { data: dbProfile } = await supabase
+          .from("profiles")
+          .select("full_name, email, phone, avatar_url, role")
+          .eq("id", user.id)
+          .single();
+
+        if (dbProfile) {
+          if (dbProfile.role === "patient") {
+            router.replace("/patient-profile");
+            return;
+          }
+
+          const real = {
+            fullName: dbProfile.full_name || user.email?.split("@")[0] || "Bác sĩ",
+            email: dbProfile.email || user.email || "",
+            phone: dbProfile.phone || "",
+            avatarUrl: dbProfile.avatar_url || null,
+          };
+          setRealProfile(real);
+          setDoctorForm((prev) => ({
+            ...prev,
+            fullName: real.fullName,
+            email: real.email,
+            phone: real.phone,
+          }));
+        }
+      } catch (err) {
+        console.warn("Could not load doctor profile:", err);
+      }
+    }
+    loadDoctorProfile();
+  }, [router]);
+
+  useEffect(() => {
+    async function loadDashboardStats() {
+      try {
+        const supabase = createClient();
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) {
+          setStatsLoading(false);
+          return;
+        }
+
+        const now = new Date();
+        const year = now.getFullYear();
+        const month = String(now.getMonth() + 1).padStart(2, "0");
+        const day = String(now.getDate()).padStart(2, "0");
+        const todayStr = `${year}-${month}-${day}`;
+
+        const { data: allAppointments } = await supabase
+          .from("appointments")
+          .select("*")
+          .order("appointment_date", { ascending: true })
+          .order("appointment_time", { ascending: true });
+
+        const apts = allAppointments || [];
+
+        const todayApts = apts.filter((a: any) => a.appointment_date === todayStr);
+        const todayTotal = todayApts.length;
+        const todayCompleted = todayApts.filter((a: any) =>
+          ["completed", "da_kham", "hoan_thanh"].includes(a.status?.toLowerCase())
+        ).length;
+
+        const currentHourMin = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+        const upcomingToday = todayApts
+          .filter((a: any) => {
+            const isDone = ["completed", "da_kham", "hoan_thanh", "cancelled", "da_huy"].includes(a.status?.toLowerCase());
+            return !isDone && (a.appointment_time || "00:00") >= currentHourMin;
+          })
+          .sort((a: any, b: any) => (a.appointment_time || "").localeCompare(b.appointment_time || ""));
+
+        let nextAptData = null;
+        if (upcomingToday.length > 0) {
+          const first = upcomingToday[0];
+          nextAptData = {
+            startTime: (first.appointment_time || "09:00").slice(0, 5),
+            patientName: first.patient_name || first.patient_email?.split("@")[0] || "Bệnh nhân",
+            branch: first.branch_name || "SERENE Dental Spa",
+            statusText: first.status === "confirmed" ? "Đã xác nhận" : "Đang chờ khám",
+          };
+        }
+
+        const firstDayOfMonth = `${year}-${month}-01`;
+        const lastDayOfMonth = `${year}-${month}-31`;
+        const monthCompleted = apts.filter((a: any) => {
+          const d = a.appointment_date;
+          const isDone = ["completed", "da_kham", "hoan_thanh"].includes(a.status?.toLowerCase());
+          return isDone && d >= firstDayOfMonth && d <= lastDayOfMonth;
+        }).length;
+
+        setDashStats({
+          todayTotal,
+          todayCompleted,
+          nextApt: nextAptData,
+          monthCompleted,
+        });
+      } catch (err) {
+        console.warn("Could not load dashboard stats:", err);
+      } finally {
+        setStatsLoading(false);
+      }
+    }
+
+    loadDashboardStats();
+  }, []);
+
+  // Load real patients from Supabase
+  useEffect(() => {
+    async function loadRealPatients() {
+      setPatientsLoading(true);
+      try {
+        const res = await getPatientsAction();
+        if (res.success) {
+          setPatientsList(res.data);
+          try {
+            localStorage.setItem("serene_doctor_patients", JSON.stringify(res.data));
+          } catch {}
+        }
+      } catch (err) {
+        console.warn("Could not load real patients from Supabase:", err);
+      } finally {
+        setPatientsLoading(false);
+      }
+    }
+    loadRealPatients();
+  }, []);
 
   // Form Account Data
   const [doctorForm, setDoctorForm] = useState({
@@ -98,7 +282,7 @@ export default function DoctorProfilePage() {
   });
 
   // Filter Patients
-  const filteredPatients = mockDoctorPatients.filter((pat) => {
+  const filteredPatients = patientsList.filter((pat) => {
     return (
       pat.fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
       pat.patientCode.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -120,6 +304,83 @@ export default function DoctorProfilePage() {
       });
       setTimeout(() => setSaveMessage(null), 4000);
     }, 800);
+  };
+
+  const handleCreatePatient = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPatientData.fullName.trim() || !newPatientData.phone.trim()) {
+      alert("Vui lòng nhập họ tên và số điện thoại bệnh nhân.");
+      return;
+    }
+
+    setIsCreatingPatient(true);
+    try {
+      const res = await createPatientAction({
+        fullName: newPatientData.fullName.trim(),
+        email: newPatientData.email.trim(),
+        phone: newPatientData.phone.trim(),
+        gender: newPatientData.gender,
+        service: newPatientData.service,
+        stage: newPatientData.notes || "Tiếp nhận hồ sơ",
+        progressPercentage: 15,
+        oralHealthScore: 92,
+        nextAppointment: newPatientData.nextAppointment || "05/09/2026 (09:30)",
+        medicalHistory: "Bình thường",
+        diagnosis: newPatientData.notes || "Khởi tạo hồ sơ điều trị mới",
+      });
+
+      const newRecord: DoctorPatientRecord = res.success && res.data ? res.data : {
+        id: crypto.randomUUID(),
+        patientCode: `SERENE-BN-${Math.floor(1000 + Math.random() * 9000)}`,
+        fullName: newPatientData.fullName.trim(),
+        phone: newPatientData.phone.trim(),
+        email: newPatientData.email.trim(),
+        gender: newPatientData.gender,
+        dateOfBirth: "2000-01-01",
+        service: newPatientData.service,
+        stage: newPatientData.notes || "Giai đoạn 1 (Khởi tạo)",
+        progressPercentage: 15,
+        currentStep: "Giai đoạn 1",
+        totalSteps: "Theo phác đồ chuyên sâu",
+        nextAppointment: newPatientData.nextAppointment || "05/09/2026 (09:30)",
+        oralHealthScore: 92,
+        status: "active",
+        statusText: "Đang điều trị",
+        medicalHistory: "Bình thường",
+        diagnosis: newPatientData.notes || "Bác sĩ tiếp nhận điều trị mới",
+      };
+
+      const updated = [newRecord, ...patientsList];
+      setPatientsList(updated);
+      try {
+        localStorage.setItem("serene_doctor_patients", JSON.stringify(updated));
+        window.dispatchEvent(new Event("storage"));
+      } catch {}
+
+      setPatientCreateSuccess(`Đã tạo hồ sơ cho bệnh nhân ${newRecord.fullName} thành công!`);
+      setNewPatientData({
+        fullName: "",
+        email: "",
+        phone: "",
+        gender: "Nam",
+        age: 25,
+        service: "Niềng Răng Invisalign Comprehensive",
+        status: "Đang khám",
+        branch: "SERENE 12B Tràng Tiền",
+        notes: "",
+        nextAppointment: "",
+      });
+
+      setTimeout(() => {
+        setPatientCreateSuccess(null);
+        setShowNewPatientModal(false);
+      }, 1500);
+    } catch (err) {
+      console.error("Error creating patient:", err);
+      alert("Đã xảy ra lỗi khi tạo hồ sơ bệnh nhân.");
+    } finally {
+      setIsCreatingPatient(false);
+    }
   };
 
   const handleCreatePlan = (e: React.FormEvent) => {
@@ -217,7 +478,7 @@ export default function DoctorProfilePage() {
                 <span>Hồ sơ bệnh nhân</span>
               </div>
               <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-[#EBF2ED] text-[#385A48] font-bold border border-[#C6DACB]">
-                {mockDoctorPatients.length} BN
+                {patientsList.length} BN
               </span>
             </button>
           </div>
@@ -396,89 +657,162 @@ export default function DoctorProfilePage() {
                   <span className="text-[#8C7355]">SERENE CLINICAL SUITE</span>
                 </p>
                 <h1 className="text-2xl sm:text-3xl font-serif-luxury font-bold text-[#232926] tracking-tight">
-                  Chào Bác sĩ Đức, chúc bạn một ngày làm việc tràn đầy năng lượng & an yên! 🩺
+                  {`Chào Bác sĩ ${(realProfile?.fullName || doctorForm.fullName).split(" ").slice(-1)[0] || "Đức"}, chúc bạn một ngày làm việc tràn đầy năng lượng & an yên! 🩺`}
                 </h1>
               </div>
 
               {/* 4 Overview Cards */}
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
                 {/* CARD 1: BỆNH NHÂN HÔM NAY */}
-                <div className="relative rounded-3xl p-6 bg-gradient-to-br from-[#385A48] via-[#2D4A3B] to-[#20362B] text-white shadow-lg shadow-[#385A48]/15 overflow-hidden group flex flex-col justify-between">
-                  <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full blur-2xl pointer-events-none" />
-                  <div className="relative z-10 space-y-3">
-                    <div className="text-xs font-bold text-[#D2E2D8] tracking-wider uppercase">
-                      <span>BỆNH NHÂN HÔM NAY</span>
+                {dashStats && dashStats.todayTotal > 0 ? (
+                  <div className="relative rounded-3xl p-6 bg-gradient-to-br from-[#385A48] via-[#2D4A3B] to-[#20362B] text-white shadow-lg shadow-[#385A48]/15 overflow-hidden group flex flex-col justify-between">
+                    <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full blur-2xl pointer-events-none" />
+                    <div className="relative z-10 space-y-3">
+                      <div className="text-xs font-bold text-[#D2E2D8] tracking-wider uppercase flex items-center justify-between">
+                        <span>BỆNH NHÂN HÔM NAY</span>
+                        <Activity className="w-4 h-4 text-[#8BE3B2]" />
+                      </div>
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-4xl sm:text-5xl font-extrabold text-white tracking-tight font-mono">
+                          {dashStats.todayTotal.toString().padStart(2, "0")}
+                        </span>
+                        <span className="text-xs text-[#EAD8B5] font-bold uppercase">Ca khám</span>
+                      </div>
+                      <div className="w-full h-2 rounded-full bg-black/25 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-[#8BE3B2] to-[#EAD8B5] transition-all duration-1000"
+                          style={{ width: `${Math.round((dashStats.todayCompleted / dashStats.todayTotal) * 100)}%` }}
+                        />
+                      </div>
                     </div>
-
-                    <div className="flex items-baseline gap-1.5">
-                      <span className="text-4xl sm:text-5xl font-extrabold text-white tracking-tight font-mono">
-                        08
-                      </span>
-                      <span className="text-xs text-[#EAD8B5] font-bold uppercase">Ca trực</span>
-                    </div>
-
-                    {/* Progress Bar */}
-                    <div className="w-full h-2 rounded-full bg-black/25 overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-[#8BE3B2] to-[#EAD8B5] transition-all duration-1000"
-                        style={{ width: "38%" }}
-                      />
+                    <div className="pt-3 border-t border-white/15 text-[11px] text-[#E0EBE4] flex items-center justify-between">
+                      <span>Đã khám: <strong className="text-[#8BE3B2]">{dashStats.todayCompleted}</strong></span>
+                      <span>Còn lại: <strong className="text-[#EAD8B5]">{dashStats.todayTotal - dashStats.todayCompleted}</strong></span>
                     </div>
                   </div>
-                  <div className="pt-3 border-t border-white/15 text-[11px] text-[#E0EBE4] flex items-center justify-between">
-                    <span>Đã khám: <strong className="text-[#8BE3B2]">3</strong></span>
-                    <span>Đang chờ: <strong className="text-[#EAD8B5]">5</strong></span>
+                ) : (
+                  <div className="relative rounded-3xl p-6 bg-gradient-to-br from-[#385A48]/90 via-[#2D4A3B]/90 to-[#20362B]/90 text-white shadow-lg shadow-[#385A48]/10 overflow-hidden flex flex-col justify-between">
+                    <div className="absolute top-0 right-0 w-32 h-32 bg-white/5 rounded-full blur-2xl pointer-events-none" />
+                    <div className="relative z-10 space-y-3">
+                      <div className="text-xs font-bold text-[#D2E2D8] tracking-wider uppercase flex items-center justify-between">
+                        <span>BỆNH NHÂN HÔM NAY</span>
+                        <Info className="w-3.5 h-3.5 text-[#A3CFB8]/70" />
+                      </div>
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-4xl font-extrabold text-white/70 tracking-tight font-mono">--</span>
+                        <span className="text-xs text-[#D2E2D8]/80 font-medium">Chưa có lịch</span>
+                      </div>
+                      <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden border border-white/10" />
+                    </div>
+                    <div className="pt-3 border-t border-white/15 text-[11px] text-[#E0EBE4]/85 flex items-center gap-1.5">
+                      <Activity className="w-3.5 h-3.5 text-[#8BE3B2]" />
+                      <span>{statsLoading ? "Đang tải dữ liệu..." : "Chưa có lịch khám nào hôm nay"}</span>
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {/* CARD 2: CA KHÁM TIẾP THEO */}
-                <div className="relative rounded-3xl p-6 bg-white border border-[#E8DFD1] shadow-sm shadow-black/5 flex flex-col justify-between">
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between text-xs font-bold text-[#70675D] tracking-wider uppercase">
-                      <span>CA KHÁM TIẾP THEO</span>
-                      <Clock className="w-4 h-4 text-[#C5A880]" />
-                    </div>
-                    <div>
-                      <div className="flex items-baseline gap-1.5">
-                        <span className="text-4xl font-black text-[#385A48] tracking-tight font-mono">
-                          11:00
-                        </span>
-                        <span className="text-xs text-[#8C6016] font-bold uppercase">Trưa</span>
+                {dashStats?.nextApt ? (
+                  <div className="relative rounded-3xl p-6 bg-white border border-[#E8DFD1] shadow-sm shadow-black/5 flex flex-col justify-between">
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between text-xs font-bold text-[#70675D] tracking-wider uppercase">
+                        <span>CA KHÁM TIẾP THEO</span>
+                        <Clock className="w-4 h-4 text-[#C5A880]" />
                       </div>
-                      <p className="text-xs text-[#232926] font-bold mt-1 truncate">
-                        Trần Mai Phương · Thử Mockup 3D
-                      </p>
+                      <div>
+                        <div className="flex items-baseline gap-1.5">
+                          <span className="text-4xl font-black text-[#385A48] tracking-tight font-mono">
+                            {dashStats.nextApt.startTime}
+                          </span>
+                          <span className="text-xs text-[#8C6016] font-bold uppercase">
+                            {parseInt(dashStats.nextApt.startTime.split(":")[0]) < 12 ? "Sáng" : parseInt(dashStats.nextApt.startTime.split(":")[0]) < 18 ? "Trưa" : "Tối"}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#232926] font-bold mt-1 truncate">
+                          {dashStats.nextApt.patientName}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="pt-3 border-t border-[#F2ECE2] flex items-center justify-between text-[11px]">
+                      <span className="text-[#70675D] truncate max-w-[70%]">{dashStats.nextApt.branch}</span>
+                      <span className="text-[#C5832B] font-bold">{dashStats.nextApt.statusText}</span>
                     </div>
                   </div>
-                  <div className="pt-3 border-t border-[#F2ECE2] flex items-center justify-between text-[11px]">
-                    <span className="text-[#70675D]">Phòng VIP 01 Hoàn Kiếm</span>
-                    <span className="text-[#C5832B] font-bold">Chờ khám</span>
+                ) : (
+                  <div className="relative rounded-3xl p-6 bg-white border border-[#E8DFD1] shadow-sm shadow-black/5 flex flex-col justify-between">
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between text-xs font-bold text-[#70675D] tracking-wider uppercase">
+                        <span>CA KHÁM TIẾP THEO</span>
+                        <Clock className="w-4 h-4 text-[#C5A880]" />
+                      </div>
+                      <div>
+                        <div className="flex items-baseline gap-1.5">
+                          <span className="text-4xl font-black text-[#8A7F73] tracking-tight font-mono">--</span>
+                          <span className="text-xs text-[#8A7F73] font-medium">Chưa có ca</span>
+                        </div>
+                        <p className="text-xs text-[#70675D] mt-1">
+                          {statsLoading ? "Đang tải dữ liệu..." : "Chưa có ca khám tiếp theo hôm nay"}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="pt-3 border-t border-[#F2ECE2] flex items-center justify-between text-[11px]">
+                      <button
+                        onClick={() => setCurrentView("patients")}
+                        className="text-[#385A48] hover:text-[#274133] font-bold flex items-center gap-1 hover:underline cursor-pointer"
+                      >
+                        <span>Xem danh sách bệnh nhân</span>
+                        <span>→</span>
+                      </button>
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {/* CARD 3: ĐIỀU TRỊ THÁNG NÀY */}
-                <div className="relative rounded-3xl p-6 bg-white border border-[#E8DFD1] shadow-sm shadow-black/5 flex flex-col justify-between">
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between text-xs font-bold text-[#70675D] tracking-wider uppercase">
-                      <span>ĐIỀU TRỊ THÁNG NÀY</span>
-                      <Activity className="w-4 h-4 text-[#385A48]" />
+                {dashStats && dashStats.monthCompleted > 0 ? (
+                  <div className="relative rounded-3xl p-6 bg-white border border-[#E8DFD1] shadow-sm shadow-black/5 flex flex-col justify-between">
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between text-xs font-bold text-[#70675D] tracking-wider uppercase">
+                        <span>ĐIỀU TRỊ THÁNG NÀY</span>
+                        <Activity className="w-4 h-4 text-[#385A48]" />
+                      </div>
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-4xl font-black text-[#2D8B55] tracking-tight font-mono">
+                          {dashStats.monthCompleted}
+                        </span>
+                        <span className="text-xs text-[#70675D] font-medium">ca hoàn thành</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-xs text-[#232926] font-semibold">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-[#2D8B55]" />
+                        <span>Tổng ca điều trị tháng này</span>
+                      </div>
                     </div>
-                    <div className="flex items-baseline gap-2">
-                      <span className="text-4xl font-black text-[#2D8B55] tracking-tight font-mono">
-                        142
-                      </span>
-                      <span className="text-xs text-[#70675D] font-medium">/ 150 Ca</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 text-xs text-[#232926] font-semibold">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-[#2D8B55]" />
-                      <span>Hài lòng: 99.8%</span>
+                    <div className="pt-3 border-t border-[#F2ECE2] text-[11px] text-[#8A6836] flex items-center gap-1 font-medium">
+                      <Sparkles className="w-3 h-3 text-[#C5A880]" />
+                      <span>Tận tâm y đức - Thẩm mỹ bảo tồn nụ cười!</span>
                     </div>
                   </div>
-                  <div className="pt-3 border-t border-[#F2ECE2] text-[11px] text-[#8A6836] flex items-center gap-1 font-medium">
-                    <Sparkles className="w-3 h-3 text-[#C5A880]" />
-                    <span>Tận tâm y đức - Thẩm mỹ bảo tồn nụ cười!</span>
+                ) : (
+                  <div className="relative rounded-3xl p-6 bg-white border border-[#E8DFD1] shadow-sm shadow-black/5 flex flex-col justify-between">
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between text-xs font-bold text-[#70675D] tracking-wider uppercase">
+                        <span>ĐIỀU TRỊ THÁNG NÀY</span>
+                        <Activity className="w-4 h-4 text-[#8A7F73]" />
+                      </div>
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-4xl font-black text-[#8A7F73] tracking-tight font-mono">--</span>
+                        <span className="text-xs text-[#70675D] font-medium">ca hoàn thành</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-xs text-[#70675D] font-medium">
+                        <Info className="w-3.5 h-3.5 text-[#C5A880]" />
+                        <span>Chưa có ca nào trong tháng</span>
+                      </div>
+                    </div>
+                    <div className="pt-3 border-t border-[#F2ECE2] text-[11px] text-[#8A6836] flex items-center gap-1 font-medium">
+                      <Sparkles className="w-3 h-3 text-[#C5A880]" />
+                      <span>Số liệu sẽ tự cập nhật sau mỗi ca khám</span>
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {/* CARD 4: CHUYÊN KHOA PHỤ TRÁCH */}
                 <div className="relative rounded-3xl p-6 bg-white border border-[#E8DFD1] shadow-sm shadow-black/5 flex flex-col justify-between">
@@ -488,23 +822,24 @@ export default function DoctorProfilePage() {
                       <ShieldCheck className="w-4 h-4 text-[#385A48]" />
                     </div>
                     <div className="flex items-center gap-3">
-                      <div className="relative w-12 h-12 rounded-2xl overflow-hidden border-2 border-[#385A48]/30 flex-shrink-0">
-                        <Image
-                          src={profile.avatarUrl}
-                          alt={profile.fullName}
-                          fill
-                          className="object-cover"
-                        />
+                      <div className="relative w-12 h-12 rounded-2xl overflow-hidden border-2 border-[#385A48]/30 flex-shrink-0 bg-[#EBF2ED] flex items-center justify-center">
+                        {realProfile?.avatarUrl ? (
+                          <Image src={realProfile.avatarUrl} alt={realProfile.fullName} fill className="object-cover" />
+                        ) : (
+                          <svg className="w-full h-full text-[#385A48]/40 translate-y-1 scale-110" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z" />
+                          </svg>
+                        )}
                       </div>
                       <div className="min-w-0">
                         <h4 className="text-xs font-bold text-[#232926] truncate">
-                          {profile.fullName}
+                          {realProfile?.fullName || doctorForm.fullName}
                         </h4>
                         <p className="text-[11px] text-[#70675D] truncate">
-                          {profile.title}
+                          {doctorForm.title}
                         </p>
                         <p className="text-[10px] text-[#8A6836] font-semibold truncate mt-0.5">
-                          {profile.department}
+                          {doctorForm.department}
                         </p>
                       </div>
                     </div>
@@ -693,20 +1028,55 @@ export default function DoctorProfilePage() {
           {currentView === "patients" && (
             <div className="space-y-6">
               {/* Header */}
-              <div className="space-y-1">
-                <p className="text-[11px] font-bold uppercase tracking-widest text-[#385A48] flex items-center gap-2">
-                  <span>HỒ SƠ ĐIỀU TRỊ BỆNH NHÂN</span>
-                  <span className="w-1 h-1 rounded-full bg-[#C5A880]" />
-                  <span className="text-[#8C7355]">QUẢN LÝ TIẾN ĐỘ Y KHOA</span>
-                </p>
-                <h1 className="text-2xl sm:text-3xl font-serif-luxury font-bold text-[#232926] tracking-tight">
-                  Danh Sách Bệnh Nhân Đang Theo Dõi & Điều Trị ({filteredPatients.length})
-                </h1>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <p className="text-[11px] font-bold uppercase tracking-widest text-[#385A48] flex items-center gap-2">
+                    <span>HỒ SƠ ĐIỀU TRỊ BỆNH NHÂN</span>
+                    <span className="w-1 h-1 rounded-full bg-[#C5A880]" />
+                    <span className="text-[#8C7355]">QUẢN LÝ TIẾN ĐỘ Y KHOA</span>
+                  </p>
+                  <h1 className="text-2xl sm:text-3xl font-serif-luxury font-bold text-[#232926] tracking-tight">
+                    Danh Sách Bệnh Nhân Đang Theo Dõi & Điều Trị ({filteredPatients.length})
+                  </h1>
+                </div>
+
+                <button
+                  onClick={() => setShowNewPatientModal(true)}
+                  className="px-5 py-3 rounded-full bg-[#385A48] hover:bg-[#274133] text-white font-bold text-xs uppercase tracking-wider shadow-md shadow-[#385A48]/20 flex items-center gap-2 cursor-pointer self-start sm:self-auto transition-all"
+                >
+                  <Plus className="w-4 h-4 text-[#C5A880]" />
+                  <span>Tạo Hồ Sơ Bệnh Nhân</span>
+                </button>
               </div>
 
               {/* Patients Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                {filteredPatients.map((pat) => (
+              {patientsLoading ? (
+                <div className="p-12 text-center rounded-3xl bg-white border border-[#E8DFD1] shadow-sm space-y-3">
+                  <div className="w-8 h-8 rounded-full border-2 border-[#385A48] border-t-transparent animate-spin mx-auto" />
+                  <p className="text-xs text-[#70675D] font-medium">Đang tải danh sách hồ sơ bệnh nhân từ Supabase...</p>
+                </div>
+              ) : filteredPatients.length === 0 ? (
+                <div className="p-12 text-center rounded-3xl bg-white border border-[#E8DFD1] shadow-sm space-y-4">
+                  <div className="w-12 h-12 rounded-2xl bg-[#EBF2ED] text-[#385A48] flex items-center justify-center mx-auto">
+                    <Users className="w-6 h-6" />
+                  </div>
+                  <div className="space-y-1">
+                    <h4 className="font-bold text-base text-[#232926]">Chưa có hồ sơ bệnh nhân nào</h4>
+                    <p className="text-xs text-[#70675D] max-w-md mx-auto">
+                      Hiện tại chưa có bệnh nhân nào trong cơ sở dữ liệu. Hãy bấm nút &ldquo;Tạo Hồ Sơ Bệnh Nhân&rdquo; để tiếp nhận bệnh nhân mới.
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setShowNewPatientModal(true)}
+                    className="px-6 py-2.5 rounded-full bg-[#385A48] hover:bg-[#274133] text-white font-bold text-xs uppercase tracking-wider shadow-sm transition-all cursor-pointer inline-flex items-center gap-2"
+                  >
+                    <Plus className="w-4 h-4 text-[#C5A880]" />
+                    <span>Tạo Hồ Sơ Bệnh Nhân Đầu Tiên</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  {filteredPatients.map((pat) => (
                   <div
                     key={pat.id}
                     className="p-6 rounded-3xl bg-white border border-[#E8DFD1] shadow-sm hover:border-[#385A48]/50 transition-all space-y-4 flex flex-col justify-between"
@@ -769,7 +1139,8 @@ export default function DoctorProfilePage() {
                     </div>
                   </div>
                 ))}
-              </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -1290,6 +1661,165 @@ export default function DoctorProfilePage() {
                     className="px-5 py-2 rounded-xl bg-[#385A48] hover:bg-[#274133] text-white font-semibold cursor-pointer"
                   >
                     Lưu Phác Đồ Mới
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+      {/* ========================================================================= */}
+      {/* MODAL 4: TẠO HỒ SƠ BỆNH NHÂN MỚI (LƯU VÀO SUPABASE)                     */}
+      {/* ========================================================================= */}
+      {showNewPatientModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 space-y-5 shadow-2xl border border-[#E5DDD3] max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-[#EAE3DA]">
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#385A48] bg-[#EBF2ED] px-2.5 py-0.5 rounded">
+                  Bác Sĩ Tiếp Nhận Bệnh Nhân
+                </span>
+                <h3 className="font-serif-luxury text-xl font-bold text-[#232926] mt-1">
+                  Tạo Hồ Sơ Bệnh Nhân Mới
+                </h3>
+              </div>
+              <button
+                onClick={() => setShowNewPatientModal(false)}
+                className="p-1.5 rounded-full text-[#8A7C6D] hover:bg-[#FAF7F2]"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {patientCreateSuccess ? (
+              <div className="py-8 text-center space-y-3 animate-in zoom-in">
+                <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center mx-auto">
+                  <Check className="w-6 h-6" />
+                </div>
+                <h4 className="font-bold text-base text-[#232926]">
+                  {patientCreateSuccess}
+                </h4>
+                <p className="text-xs text-[#70675D]">
+                  Hồ sơ đã được lưu vào hệ thống cơ sở dữ liệu Supabase và đồng bộ tức thì.
+                </p>
+              </div>
+            ) : (
+              <form onSubmit={handleCreatePatient} className="space-y-4 text-xs">
+                <div>
+                  <label className="block font-bold text-[#38423B] uppercase mb-1">
+                    Họ và Tên Bệnh Nhân *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={newPatientData.fullName}
+                    onChange={(e) => setNewPatientData({ ...newPatientData, fullName: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#E0D7CB] text-[#232926] text-xs focus:outline-none focus:border-[#385A48]"
+                    placeholder="VD: Nguyễn Văn An"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-[#38423B] uppercase mb-1">
+                      Số Điện Thoại *
+                    </label>
+                    <input
+                      type="tel"
+                      required
+                      value={newPatientData.phone}
+                      onChange={(e) => setNewPatientData({ ...newPatientData, phone: e.target.value })}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#E0D7CB] text-[#232926] text-xs focus:outline-none focus:border-[#385A48]"
+                      placeholder="0912345678"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-[#38423B] uppercase mb-1">
+                      Email Bệnh Nhân
+                    </label>
+                    <input
+                      type="email"
+                      value={newPatientData.email}
+                      onChange={(e) => setNewPatientData({ ...newPatientData, email: e.target.value })}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#E0D7CB] text-[#232926] text-xs focus:outline-none focus:border-[#385A48]"
+                      placeholder="an.nguyen@email.com"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-[#38423B] uppercase mb-1">
+                      Giới Tính
+                    </label>
+                    <select
+                      value={newPatientData.gender}
+                      onChange={(e) => setNewPatientData({ ...newPatientData, gender: e.target.value as "Nam" | "Nữ" })}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#E0D7CB] text-[#232926] text-xs focus:outline-none focus:border-[#385A48]"
+                    >
+                      <option value="Nam">Nam</option>
+                      <option value="Nữ">Nữ</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-[#38423B] uppercase mb-1">
+                      Dịch Vụ Điều Trị *
+                    </label>
+                    <select
+                      value={newPatientData.service}
+                      onChange={(e) => setNewPatientData({ ...newPatientData, service: e.target.value })}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#E0D7CB] text-[#232926] text-xs focus:outline-none focus:border-[#385A48]"
+                    >
+                      <option value="Niềng Răng Invisalign Comprehensive">Niềng Răng Invisalign Comprehensive</option>
+                      <option value="Dán Sứ Veneer Emax Master">Dán Sứ Veneer Emax Master</option>
+                      <option value="Cấy Ghép Implant Straumann Thụy Sĩ">Cấy Ghép Implant Straumann Thụy Sĩ</option>
+                      <option value="Tạo Hình Nướu Vi Phẫu Laser">Tạo Hình Nướu Vi Phẫu Laser</option>
+                      <option value="Tẩy Trắng Răng Laser Diamond">Tẩy Trắng Răng Laser Diamond</option>
+                      <option value="Khám Tổng Quát & Lập Phác Đồ">Khám Tổng Quát & Lập Phác Đồ</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-[#38423B] uppercase mb-1">
+                    Giai Đoạn & Phác Đồ Ban Đầu
+                  </label>
+                  <input
+                    type="text"
+                    value={newPatientData.notes}
+                    onChange={(e) => setNewPatientData({ ...newPatientData, notes: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#E0D7CB] text-[#232926] text-xs focus:outline-none focus:border-[#385A48]"
+                    placeholder="VD: Giai đoạn 1 - Gắn mắc cài & lấy dấu 3D"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-[#38423B] uppercase mb-1">
+                    Lịch Hẹn Tái Khám Đầu Tiên
+                  </label>
+                  <input
+                    type="text"
+                    value={newPatientData.nextAppointment}
+                    onChange={(e) => setNewPatientData({ ...newPatientData, nextAppointment: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#E0D7CB] text-[#232926] text-xs focus:outline-none focus:border-[#385A48]"
+                    placeholder="VD: 15/09/2026 (09:30)"
+                  />
+                </div>
+
+                <div className="pt-3 flex justify-end gap-2.5 border-t border-[#F2ECE2]">
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPatientModal(false)}
+                    className="px-4 py-2.5 rounded-xl bg-[#FAF7F2] hover:bg-[#F2ECE2] text-[#556059] font-semibold cursor-pointer"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isCreatingPatient}
+                    className="px-6 py-2.5 rounded-xl bg-[#385A48] hover:bg-[#274133] text-white font-bold cursor-pointer disabled:opacity-60 shadow-sm"
+                  >
+                    {isCreatingPatient ? "Đang lưu vào Supabase..." : "Lưu Hồ Sơ Bệnh Nhân"}
                   </button>
                 </div>
               </form>

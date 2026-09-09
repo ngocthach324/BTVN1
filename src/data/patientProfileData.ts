@@ -1,17 +1,124 @@
 import type { PatientProfileData, PatientAppointmentItem } from "@/types";
+import { mockDoctorPatients, mockDoctorProfile } from "@/data/doctorProfileData";
+
+export interface PatientClinicalSummary {
+  patientRecord: (typeof mockDoctorPatients)[0];
+  activeTreatment: {
+    serviceName: string;
+    stageName: string;
+    progressPercentage: number;
+    currentStep: string;
+    totalSteps: string;
+    startDate: string;
+    estimatedEndDate: string;
+  };
+  oralHealthScore: {
+    score: number;
+    status: "Rất tốt" | "Tốt" | "Cần lưu ý";
+    lastHygieneCheck: string;
+  };
+  nextAppointment: {
+    raw: string;
+    daysRemaining: number;
+    formattedDate: string;
+    branch: string;
+    statusText: string;
+  };
+  primaryDoctor: {
+    name: string;
+    title: string;
+    avatarUrl: string;
+    specialty: string;
+  };
+}
+
+/**
+ * Tìm kiếm hồ sơ y khoa điều trị & chỉ số do Bác sĩ quản lý (CRUD)
+ * Dựa trên Email hoặc Số điện thoại của bệnh nhân
+ */
+export function getPatientClinicalData(
+  email?: string,
+  phone?: string
+): PatientClinicalSummary | null {
+  const cleanEmail = email?.trim().toLowerCase();
+  const cleanPhone = phone?.replace(/\D/g, "");
+
+  if (!cleanEmail && !cleanPhone) return null;
+
+  // Lấy danh sách bệnh nhân từ localStorage (nếu Bác Sĩ vừa thêm/sửa ở /doctor-profile)
+  let patientsList = mockDoctorPatients;
+  if (typeof window !== "undefined") {
+    try {
+      const stored = localStorage.getItem("serene_doctor_patients");
+      if (stored) {
+        patientsList = JSON.parse(stored);
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  const matched = patientsList.find((pat) => {
+    const patEmail = pat.email?.trim().toLowerCase();
+    const patPhone = pat.phone?.replace(/\D/g, "");
+
+    const matchEmail = Boolean(cleanEmail && patEmail && cleanEmail === patEmail);
+    const matchPhone = Boolean(cleanPhone && patPhone && cleanPhone === patPhone);
+
+    return matchEmail || matchPhone;
+  });
+
+  if (!matched) return null;
+
+  return {
+    patientRecord: matched,
+    activeTreatment: {
+      serviceName: matched.service,
+      stageName: matched.stage,
+      progressPercentage: matched.progressPercentage,
+      currentStep: matched.currentStep,
+      totalSteps: matched.totalSteps,
+      startDate: "15/01/2026",
+      estimatedEndDate: "20/11/2026",
+    },
+    oralHealthScore: {
+      score: matched.oralHealthScore,
+      status:
+        matched.oralHealthScore >= 90
+          ? "Rất tốt"
+          : matched.oralHealthScore >= 75
+            ? "Tốt"
+            : "Cần lưu ý",
+      lastHygieneCheck: "10/08/2026",
+    },
+    nextAppointment: {
+      raw: matched.nextAppointment,
+      daysRemaining: 8,
+      formattedDate: matched.nextAppointment || "05/09/2026 · 09:30 Sáng",
+      branch: "Ghế VIP Hoàn Kiếm",
+      statusText: "Đã xác nhận",
+    },
+    primaryDoctor: {
+      name: mockDoctorProfile.fullName,
+      title: mockDoctorProfile.title,
+      avatarUrl: mockDoctorProfile.avatarUrl,
+      specialty: mockDoctorProfile.department,
+    },
+  };
+}
 
 export const mockPatientProfile: PatientProfileData = {
   patientId: "SERENE-BN-2026",
-  fullName: "Nguyễn Ngọc Thạch",
-  email: "boicoc25062006@gmail.com",
-  phone: "0988 250 606",
+  fullName: "Bệnh nhân SERENE",
+  email: "patient.demo@serene.vn",
+  phone: "0900 000 000",
   avatarUrl: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=400",
-  membershipTier: "VIP Diamond",
+  membershipTier: "Standard",
   dateOfBirth: "25/06/2000",
   gender: "Nam",
   bloodType: "O+",
-  address: "Phố Tràng Tiền, Quận Hoàn Kiếm, TP. Hà Nội",
-  allergies: ["Không có tiền sử dị ứng thuốc tê", "Nhạy cảm nhẹ với lạnh"],
+  address: "Hà Nội",
+  allergies: ["Không có tiền sử dị ứng"],
   primaryDoctor: {
     name: "TS. BS. Nguyễn Minh Đức",
     title: "Chuyên gia Chỉnh nha & Khớp cắn",

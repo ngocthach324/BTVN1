@@ -50,6 +50,20 @@ CREATE TRIGGER on_auth_user_created
   AFTER INSERT ON auth.users
   FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
 
+-- 2.1. TRIGGER TỰ ĐỘNG XÓA TÀI KHOẢN TRONG AUTH.USERS KHI XÓA Ở PUBLIC.PROFILES
+CREATE OR REPLACE FUNCTION public.handle_delete_profile()
+RETURNS TRIGGER AS $$
+BEGIN
+  DELETE FROM auth.users WHERE id = OLD.id;
+  RETURN OLD;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+DROP TRIGGER IF EXISTS on_profile_deleted ON public.profiles;
+CREATE TRIGGER on_profile_deleted
+  AFTER DELETE ON public.profiles
+  FOR EACH ROW EXECUTE FUNCTION public.handle_delete_profile();
+
 
 -- 3. TẠO BẢNG TIẾP NHẬN ĐẶT LỊCH ONLINE TỪ WEB (public.bookings) - Form 1
 CREATE TABLE IF NOT EXISTS public.bookings (
@@ -158,55 +172,71 @@ ALTER TABLE public.appointments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.treatment_records ENABLE ROW LEVEL SECURITY;
 
 -- 8.1. Bảng PROFILES:
+DROP POLICY IF EXISTS "Users view own profile or Admins view all" ON public.profiles;
 CREATE POLICY "Users view own profile or Admins view all"
   ON public.profiles FOR SELECT
   USING (auth.uid() = id OR public.is_admin());
-  
 
+DROP POLICY IF EXISTS "Users or Admins insert profiles" ON public.profiles;
+CREATE POLICY "Users or Admins insert profiles"
+  ON public.profiles FOR INSERT
+  WITH CHECK (auth.uid() = id OR public.is_admin());
+
+DROP POLICY IF EXISTS "Users or Admins update profiles" ON public.profiles;
 CREATE POLICY "Users or Admins update profiles"
   ON public.profiles FOR UPDATE
   USING (auth.uid() = id OR public.is_admin());
 
 -- 8.2. Bảng BOOKINGS:
+DROP POLICY IF EXISTS "Anyone insert booking" ON public.bookings;
 CREATE POLICY "Anyone insert booking"
   ON public.bookings FOR INSERT
   WITH CHECK (true);
 
+DROP POLICY IF EXISTS "Users view own bookings or Admins view all" ON public.bookings;
 CREATE POLICY "Users view own bookings or Admins view all"
   ON public.bookings FOR SELECT
   USING (auth.uid() = user_id OR public.is_admin());
 
+DROP POLICY IF EXISTS "Admins update bookings" ON public.bookings;
 CREATE POLICY "Admins update bookings"
   ON public.bookings FOR UPDATE
   USING (public.is_admin());
 
 -- 8.3. Bảng VOUCHER_CLAIMS:
+DROP POLICY IF EXISTS "Anyone insert voucher claim" ON public.voucher_claims;
 CREATE POLICY "Anyone insert voucher claim"
   ON public.voucher_claims FOR INSERT
   WITH CHECK (true);
 
+DROP POLICY IF EXISTS "Users view own vouchers or Admins view all" ON public.voucher_claims;
 CREATE POLICY "Users view own vouchers or Admins view all"
   ON public.voucher_claims FOR SELECT
   USING (auth.uid() = user_id OR public.is_admin());
 
+DROP POLICY IF EXISTS "Admins update voucher claims" ON public.voucher_claims;
 CREATE POLICY "Admins update voucher claims"
   ON public.voucher_claims FOR UPDATE
   USING (public.is_admin());
 
 -- 8.4. Bảng APPOINTMENTS (Lịch Tái Khám):
+DROP POLICY IF EXISTS "Patients view own appointments or Admins view all" ON public.appointments;
 CREATE POLICY "Patients view own appointments or Admins view all"
   ON public.appointments FOR SELECT
   USING (auth.uid() = patient_id OR public.is_admin());
 
+DROP POLICY IF EXISTS "Admins manage all appointments" ON public.appointments;
 CREATE POLICY "Admins manage all appointments"
   ON public.appointments FOR ALL
   USING (public.is_admin());
 
 -- 8.5. Bảng TREATMENT_RECORDS (Ảnh Trước/Sau & Bệnh án):
+DROP POLICY IF EXISTS "Patients view own treatment records or Admins view all" ON public.treatment_records;
 CREATE POLICY "Patients view own treatment records or Admins view all"
   ON public.treatment_records FOR SELECT
   USING (auth.uid() = patient_id OR public.is_admin());
 
+DROP POLICY IF EXISTS "Admins manage treatment records" ON public.treatment_records;
 CREATE POLICY "Admins manage treatment records"
   ON public.treatment_records FOR ALL
   USING (public.is_admin());

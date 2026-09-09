@@ -12,7 +12,9 @@ export function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const { locale, setLocale, t } = useLanguage();
-  const { user, profileName, signOut } = useAuth();
+  const { user, profileName, role, signOut } = useAuth();
+
+  const profileHref = role === "doctor" || role === "admin" ? "/doctor-profile" : "/patient-profile";
 
   useEffect(() => {
     const handleScroll = () => {
@@ -119,7 +121,7 @@ export function Navbar() {
 
             {user ? (
               <Link
-                href="/patient-profile"
+                href={profileHref}
                 className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#EBF2ED] text-[#2D4737] text-xs font-semibold border border-[#C6DACB] hover:border-[#385A48] transition-colors group shrink-0"
               >
                 <div className="w-6 h-6 rounded-full bg-[#385A48] text-white flex items-center justify-center text-[11px]">
@@ -222,7 +224,7 @@ export function Navbar() {
               {user ? (
                 <div className="pt-2 flex flex-col gap-2">
                   <Link
-                    href="/patient-profile"
+                    href={profileHref}
                     onClick={() => setMobileMenuOpen(false)}
                     className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-[#EBF2ED] text-[#2D4737] font-semibold text-xs border border-[#C6DACB]"
                   >

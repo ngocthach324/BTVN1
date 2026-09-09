@@ -20,6 +20,7 @@ export interface AuthResult {
     id: string;
     email?: string;
     fullName?: string;
+    role?: "patient" | "doctor" | "admin";
   };
 }
 

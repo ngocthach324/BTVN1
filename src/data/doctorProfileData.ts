@@ -212,9 +212,9 @@ export const mockDoctorPatients: DoctorPatientRecord[] = [
   {
     id: "PAT-01",
     patientCode: "SERENE-BN-2026",
-    fullName: "Nguyễn Ngọc Thạch",
-    phone: "0988 250 606",
-    email: "boicoc25062006@gmail.com",
+    fullName: "Nguyễn Văn Mẫu",
+    phone: "0900 123 456",
+    email: "demo.patient@serene.vn",
     gender: "Nam",
     dateOfBirth: "25/06/2000",
     service: "Niềng Răng Invisalign Comprehensive",
